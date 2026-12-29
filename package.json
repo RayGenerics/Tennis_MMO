@@ -1,0 +1,23 @@
+{
+  "name": "tennis-mmo",
+  "version": "0.2.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "npx netlify dev",
+    "start": "node netlify/server/index.mjs",
+    "check": "node --check netlify/server/auth.mjs && node --check netlify/server/db.mjs && node --check netlify/server/index.mjs",
+    "build": "node -e \"console.log('Frontend listo en public/')\""
+  },
+  "dependencies": {
+    "@netlify/server": "^0.1.0",
+    "pg": "^8.13.1",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "javascript-obfuscator": "^4.1.1"
+  }
+}

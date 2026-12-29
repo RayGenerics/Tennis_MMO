@@ -1,0 +1,10 @@
+[build]
+  publish = "public"
+  command = "npm run build"
+
+[build.environment]
+  NODE_VERSION = "24"
+
+# Netlify Server (Early Access)
+# Sirve /ws y /api/* mediante netlify/server/index.mjs.
+# Los archivos estáticos en public/ se sirven desde el CDN de Netlify antes de llegar al servidor.

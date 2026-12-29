@@ -1,0 +1,2529 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>Tennis MMO</title>
+<style>
+  :root{
+    --bg:#0d1720;
+    --glass:rgba(16,24,34,0.58);
+    --glass-hi:rgba(255,255,255,0.20);
+    --border:rgba(255,255,255,0.24);
+    --accent:#2ee59d;
+    --accent-a:#ff5d6c;
+    --accent-b:#38bdf8;
+    --text:#f4f8fc;
+    --muted:#9fb2c7;
+  }
+  *{box-sizing:border-box;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;}
+  html,body{
+    margin:0;padding:0;width:100%;height:100%;overflow:hidden;
+    background:var(--bg);color:var(--text);
+    font-family:"Inter",system-ui,-apple-system,Segoe UI,Roboto,sans-serif;
+    touch-action:none;
+  }
+  #game-wrap{
+    position:fixed;inset:0;width:100%;height:100%;overflow:hidden;background:#0f1d28;
+  }
+  #game-wrap canvas{display:block;width:100%;height:100%;image-rendering:pixelated;image-rendering:crisp-edges;}
+
+  /* Top compact MMO HUD */
+  #hud-top{
+    position:fixed;top:max(10px,env(safe-area-inset-top));left:max(12px,env(safe-area-inset-left));right:max(12px,env(safe-area-inset-right));
+    display:flex;justify-content:space-between;align-items:flex-start;gap:10px;
+    pointer-events:none;z-index:20;
+  }
+  .hud-card{
+    background:var(--glass);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+    border:1px solid var(--border);border-radius:14px;padding:7px 12px;
+    display:flex;align-items:center;gap:10px;box-shadow:0 6px 20px rgba(0,0,0,0.32);
+  }
+  .hud-avatar{
+    width:30px;height:30px;border-radius:50%;
+    background:linear-gradient(135deg,#2ee59d,#0ea5e9);
+    display:grid;place-items:center;font-weight:800;font-size:14px;color:#06201a;
+    border:2px solid rgba(255,255,255,0.6);
+  }
+  .hud-meta{line-height:1.15;}
+  .hud-name{font-size:13px;font-weight:700;letter-spacing:0.2px;}
+  .hud-stats{font-size:11px;color:#d6e4f2;display:flex;gap:8px;margin-top:2px;}
+  .pill-net{
+    background:var(--glass);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+    border:1px solid var(--border);border-radius:999px;padding:6px 10px;
+    font-size:11px;font-weight:600;color:#dbeafe;display:flex;align-items:center;gap:6px;
+    pointer-events:auto;
+  }
+  .dot-live{width:8px;height:8px;border-radius:50%;background:#fbbf24;box-shadow:0 0 8px #fbbf24;}
+  .dot-live.online{background:#2ee59d;box-shadow:0 0 8px #2ee59d;}
+  .hud-btn{
+    width:34px;height:34px;border-radius:12px;border:1px solid var(--border);
+    background:var(--glass);backdrop-filter:blur(8px);-webkit-backdrop-filter:blur(8px);
+    color:var(--text);font-size:15px;display:grid;place-items:center;cursor:pointer;
+    pointer-events:auto;transition:transform .08s,background .15s;
+  }
+  .hud-btn:active{transform:scale(0.92);background:var(--glass-hi);}
+
+  /* Match Scoreboard */
+  #scoreboard{
+    position:fixed;top:max(10px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);
+    background:rgba(10,16,24,0.78);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+    border:1px solid rgba(255,255,255,0.28);border-radius:14px;padding:6px 14px;
+    display:none;flex-direction:column;align-items:center;gap:2px;z-index:22;pointer-events:none;
+    box-shadow:0 8px 24px rgba(0,0,0,0.45);min-width:210px;
+  }
+  #scoreboard.show{display:flex;}
+  .sb-surf{font-size:10px;letter-spacing:1.1px;text-transform:uppercase;color:#93c5fd;font-weight:700;}
+  .sb-row{display:flex;align-items:center;gap:12px;font-size:13px;font-weight:700;}
+  .sb-name{max-width:86px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;}
+  .sb-score{
+    background:rgba(255,255,255,0.12);border-radius:8px;padding:2px 8px;
+    font-variant-numeric:tabular-nums;font-size:14px;color:#fef08a;
+  }
+  .sb-games{font-size:11px;color:#cbd5e1;font-variant-numeric:tabular-nums;}
+
+  /* Action hint chip above controls */
+  #hint-chip{
+    position:fixed;bottom:max(16px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);
+    background:rgba(10,18,28,0.76);border:1px solid rgba(255,255,255,0.24);border-radius:999px;
+    padding:6px 14px;font-size:12px;font-weight:600;color:#f8fafc;
+    display:none;z-index:21;pointer-events:none;white-space:nowrap;
+    box-shadow:0 6px 18px rgba(0,0,0,0.35);
+  }
+  #hint-chip.show{display:block;}
+  #hint-chip .k{
+    display:inline-grid;place-items:center;width:18px;height:18px;border-radius:50%;
+    background:#ff5d6c;color:#fff;font-size:10px;font-weight:800;margin-right:6px;
+  }
+
+  /* Controles móviles */
+  #controls{
+    position:fixed;inset:0;pointer-events:none;z-index:30;
+  }
+  #dpad{
+    position:fixed;left:max(20px,env(safe-area-inset-left));bottom:max(20px,env(safe-area-inset-bottom));
+    width:154px;height:154px;pointer-events:auto;touch-action:none;
+    display:grid;place-items:center;
+  }
+  .dpad-ring{
+    position:relative;width:148px;height:148px;border-radius:50%;
+    background:radial-gradient(circle,rgba(255,255,255,0.06),rgba(10,16,24,0.44));
+    border:1.5px solid rgba(255,255,255,0.22);
+    box-shadow:0 8px 26px rgba(0,0,0,0.38);
+  }
+  .dpad-arm{
+    position:absolute;background:rgba(24,34,46,0.78);
+    border:1px solid rgba(255,255,255,0.22);
+    box-shadow:inset 0 1px 0 rgba(255,255,255,0.16);
+  }
+  .dpad-v{left:50%;top:12px;transform:translateX(-50%);width:44px;height:122px;border-radius:10px;}
+  .dpad-h{top:50%;left:12px;transform:translateY(-50%);width:122px;height:44px;border-radius:10px;}
+  .dpad-center{
+    position:absolute;left:50%;top:50%;transform:translate(-50%,-50%);
+    width:38px;height:38px;border-radius:50%;
+    background:rgba(15,23,32,0.88);border:1px solid rgba(255,255,255,0.14);
+  }
+  .dpad-arrow{
+    position:absolute;width:0;height:0;opacity:0.65;transition:opacity .08s,transform .08s,border-color .08s;
+  }
+  #arr-u{left:50%;top:22px;transform:translateX(-50%);border-left:8px solid transparent;border-right:8px solid transparent;border-bottom:12px solid #e2e8f0;}
+  #arr-d{left:50%;bottom:22px;transform:translateX(-50%);border-left:8px solid transparent;border-right:8px solid transparent;border-top:12px solid #e2e8f0;}
+  #arr-l{top:50%;left:22px;transform:translateY(-50%);border-top:8px solid transparent;border-bottom:8px solid transparent;border-right:12px solid #e2e8f0;}
+  #arr-r{top:50%;right:22px;transform:translateY(-50%);border-top:8px solid transparent;border-bottom:8px solid transparent;border-left:12px solid #e2e8f0;}
+  #arr-u.on{opacity:1;border-bottom-color:var(--accent);}
+  #arr-d.on{opacity:1;border-top-color:var(--accent);}
+  #arr-l.on{opacity:1;border-right-color:var(--accent);}
+  #arr-r.on{opacity:1;border-left-color:var(--accent);}
+
+  /* Botones B y A */
+  #ab-cluster{
+    position:fixed;right:max(22px,env(safe-area-inset-right));bottom:max(22px,env(safe-area-inset-bottom));
+    width:162px;height:132px;pointer-events:none;
+  }
+  .ab-btn{
+    position:absolute;width:68px;height:68px;border-radius:50%;
+    pointer-events:auto;touch-action:none;cursor:pointer;
+    display:flex;flex-direction:column;align-items:center;justify-content:center;
+    font-weight:800;color:#fff;letter-spacing:0.4px;
+    border:2px solid rgba(255,255,255,0.42);
+    box-shadow:0 8px 22px rgba(0,0,0,0.42),inset 0 2px 6px rgba(255,255,255,0.28);
+    transition:transform .06s,filter .08s;
+  }
+  .ab-btn .lbl{font-size:24px;line-height:1;}
+  .ab-btn .sub{font-size:9px;opacity:0.86;font-weight:700;text-transform:uppercase;margin-top:2px;letter-spacing:0.5px;}
+  #btn-b{
+    left:6px;bottom:8px;
+    background:radial-gradient(circle at 32% 30%,rgba(56,189,248,0.88),rgba(2,132,199,0.74));
+  }
+  #btn-a{
+    right:4px;top:4px;
+    background:radial-gradient(circle at 32% 30%,rgba(255,107,122,0.92),rgba(214,40,68,0.76));
+  }
+  .ab-btn.pressed{transform:scale(0.91);filter:brightness(1.18);}
+
+  /* RPG Dialogue / Menu overlays (controlled via D-pad + A/B) */
+  #dialog{
+    position:fixed;left:50%;bottom:max(18px,env(safe-area-inset-bottom));transform:translateX(-50%);
+    width:min(520px,calc(100vw - 340px));min-width:240px;
+    background:rgba(12,20,30,0.94);backdrop-filter:blur(10px);-webkit-backdrop-filter:blur(10px);
+    border:2px solid rgba(255,255,255,0.36);border-radius:16px;padding:12px 16px;
+    display:none;z-index:34;pointer-events:auto;cursor:pointer;box-shadow:0 12px 32px rgba(0,0,0,0.55);
+  }
+  #dialog.show{display:block;}
+  .dlg-speaker{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:0.9px;color:#38bdf8;margin-bottom:4px;}
+  .dlg-text{font-size:14px;line-height:1.4;color:#f1f5f9;}
+  .dlg-next{font-size:10px;color:#94a3b8;text-align:right;margin-top:6px;letter-spacing:0.4px;}
+
+  #modal{
+    position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);
+    width:min(440px,calc(100vw - 260px));min-width:268px;max-height:86vh;overflow:hidden;
+    background:rgba(11,18,28,0.96);backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+    border:2px solid rgba(255,255,255,0.34);border-radius:18px;padding:12px 14px;
+    display:none;flex-direction:column;gap:8px;z-index:36;pointer-events:auto;
+    box-shadow:0 18px 46px rgba(0,0,0,0.68);
+  }
+  #modal.show{display:flex;}
+  .m-title{font-size:15px;font-weight:800;letter-spacing:0.4px;display:flex;justify-content:space-between;align-items:center;gap:8px;}
+  .m-close{
+    width:26px;height:26px;border-radius:8px;border:1px solid rgba(255,255,255,0.22);
+    background:rgba(255,255,255,0.08);color:#f8fafc;font-size:14px;font-weight:800;
+    cursor:pointer;display:grid;place-items:center;flex-shrink:0;
+  }
+  .m-close:active{background:rgba(255,93,108,0.45);}
+  .m-sub{font-size:11px;color:#94a3b8;margin-left:auto;}
+  .m-list{display:flex;flex-direction:column;gap:6px;max-height:56vh;overflow-y:auto;padding-right:3px;touch-action:pan-y;-webkit-overflow-scrolling:touch;}
+  .m-row{
+    display:flex;justify-content:space-between;align-items:center;gap:8px;
+    padding:8px 11px;border-radius:10px;border:1px solid rgba(255,255,255,0.12);
+    background:rgba(255,255,255,0.05);font-size:13px;cursor:pointer;flex-shrink:0;
+    transition:background .1s,border-color .1s;
+  }
+  .m-row:hover{background:rgba(46,229,157,0.12);}
+  .m-row.sel{
+    background:rgba(46,229,157,0.18);border-color:rgba(46,229,157,0.75);
+    box-shadow:0 0 0 1px rgba(46,229,157,0.35);
+  }
+  .m-badge{font-size:11px;font-weight:700;padding:2px 7px;border-radius:999px;background:rgba(255,255,255,0.12);color:#fef08a;}
+  .m-foot{font-size:11px;color:#94a3b8;text-align:center;}
+
+  /* Title Overlay */
+  #title-screen{
+    position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;
+    background:radial-gradient(circle at 50% 42%,rgba(16,32,48,0.34),rgba(7,12,20,0.68));
+    z-index:27;pointer-events:none;text-align:center;padding:18px;
+  }
+  #title-screen .ts-box{pointer-events:auto;}
+  #title-screen.hide{display:none;}
+  .ts-logo{
+    font-size:clamp(34px,6vw,58px);font-weight:900;letter-spacing:2px;line-height:1;
+    background:linear-gradient(180deg,#ffffff 0%,#86efac 52%,#2ee59d 100%);
+    -webkit-background-clip:text;background-clip:text;color:transparent;
+    text-shadow:0 6px 26px rgba(0,0,0,0.55);margin:0;
+  }
+  .ts-tag{
+    margin-top:8px;font-size:12px;font-weight:700;letter-spacing:2.4px;text-transform:uppercase;
+    color:#cbd5e1;
+  }
+  .ts-box{
+    margin-top:18px;background:rgba(12,20,30,0.8);border:1.5px solid rgba(255,255,255,0.28);
+    border-radius:16px;padding:10px 18px;display:flex;flex-direction:column;gap:6px;min-width:250px;
+  }
+  .ts-item{font-size:13px;font-weight:700;padding:5px 10px;border-radius:9px;color:#cbd5e1;}
+  .ts-item.sel{background:rgba(46,229,157,0.22);color:#fff;border:1px solid rgba(46,229,157,0.7);}
+  .ts-press{margin-top:14px;font-size:12px;color:#e2e8f0;animation:blink 1.4s infinite;}
+  @keyframes blink{0%,100%{opacity:1;}50%{opacity:0.42;}}
+
+  /* Teclado de nombre */
+  #kbd-box{
+    position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);
+    width:min(460px,calc(100vw - 260px));min-width:280px;
+    background:rgba(11,18,28,0.96);border:2px solid rgba(255,255,255,0.38);border-radius:18px;
+    padding:12px 14px;display:none;flex-direction:column;gap:8px;z-index:38;pointer-events:auto;
+    box-shadow:0 18px 46px rgba(0,0,0,0.68);
+  }
+  #kbd-box.show{display:flex;}
+  .kbd-slots{
+    display:flex;justify-content:center;gap:6px;padding:8px;border-radius:12px;
+    background:#f4efe0;color:#111827;font-family:ui-monospace,SFMono-Regular,Menlo,monospace;
+    font-size:18px;font-weight:800;border:2px solid #cbd5e1;
+  }
+  .kbd-slot{width:20px;text-align:center;border-bottom:3px solid #94a3b8;line-height:1.15;}
+  .kbd-slot.cur{border-bottom-color:#ff5d6c;color:#e11d48;}
+  .kbd-grid{display:flex;flex-direction:column;gap:4px;}
+  .kbd-row{display:flex;justify-content:center;gap:4px;}
+  .kbd-key{
+    min-width:26px;height:28px;border-radius:7px;display:grid;place-items:center;
+    font-size:12px;font-weight:700;background:rgba(255,255,255,0.08);
+    border:1px solid rgba(255,255,255,0.14);color:#e2e8f0;padding:0 5px;
+  }
+  .kbd-key.wide{min-width:74px;font-size:11px;}
+  .kbd-key.sel{background:#2ee59d;color:#052e1e;border-color:#fff;transform:scale(1.06);}
+
+  /* Toast */
+  #toast{
+    position:fixed;top:max(60px,env(safe-area-inset-top));left:50%;transform:translateX(-50%);
+    background:rgba(15,23,42,0.88);border:1px solid rgba(46,229,157,0.55);border-radius:999px;
+    padding:6px 14px;font-size:12px;font-weight:700;color:#ecfdf5;
+    display:none;z-index:35;pointer-events:none;box-shadow:0 8px 20px rgba(0,0,0,0.4);
+  }
+  #toast.show{display:block;}
+
+  /* Portrait orientation prompt */
+  #rotate-overlay{
+    position:fixed;inset:0;background:#0a121c;z-index:100;
+    display:none;flex-direction:column;align-items:center;justify-content:center;gap:14px;
+    text-align:center;padding:24px;
+  }
+  .rot-icon{font-size:52px;animation:tilt 1.8s ease-in-out infinite;}
+  @keyframes tilt{0%,100%{transform:rotate(0deg);}50%{transform:rotate(-90deg);}}
+  @media (orientation:portrait) and (max-width:720px){
+    #rotate-overlay{display:flex;}
+  }
+  @media (max-width:760px){
+    #dpad{width:136px;height:136px;left:max(12px,env(safe-area-inset-left));bottom:max(12px,env(safe-area-inset-bottom));}
+    .dpad-ring{width:130px;height:130px;}
+    .dpad-v{width:38px;height:108px;top:11px;}
+    .dpad-h{height:38px;width:108px;left:11px;}
+    .ab-btn{width:60px;height:60px;}
+    #ab-cluster{width:142px;height:118px;right:max(14px,env(safe-area-inset-right));bottom:max(14px,env(safe-area-inset-bottom));}
+    #dialog{width:calc(100vw - 300px);min-width:210px;padding:10px 12px;}
+  }
+</style>
+<script src="https://cdn.jsdelivr.net/npm/pixi.js@7.4.2/dist/pixi.min.js"></script>
+<script>
+if (typeof window.PIXI === 'undefined') {
+  document.write('<script src="https://unpkg.com/pixi.js@7.4.2/dist/pixi.min.js"><\/script>');
+}
+</script>
+</head>
+<body>
+<div id="game-wrap"></div>
+
+<!-- Top HUD -->
+<div id="hud-top">
+  <div class="hud-card" id="hud-profile">
+    <div class="hud-avatar" id="hud-av">T</div>
+    <div class="hud-meta">
+      <div class="hud-name" id="hud-name">Tenista</div>
+      <div class="hud-stats">
+        <span id="hud-elo">ELO 1000</span>
+        <span id="hud-coins">🪙 120</span>
+        <span id="hud-racket">🎾 Madera</span>
+      </div>
+    </div>
+  </div>
+  <div style="display:flex;gap:8px;align-items:center;">
+    <div class="pill-net">
+      <span class="dot-live" id="net-dot"></span>
+      <span id="net-label">Desconectado</span>
+    </div>
+    <button class="hud-btn" id="btn-admin" aria-label="Admin Panel" title="Panel de Desarrollador">🛠️</button>
+    <button class="hud-btn" id="btn-mute" aria-label="Sonido">🔊</button>
+  </div>
+</div>
+
+<!-- Match Scoreboard -->
+<div id="scoreboard">
+  <div class="sb-surf" id="sb-surf">Cancha Central · Clay</div>
+  <div class="sb-row">
+    <span class="sb-name" id="sb-p1">Tú</span>
+    <span class="sb-score" id="sb-pts">0 - 0</span>
+    <span class="sb-name" id="sb-p2">Rival</span>
+  </div>
+  <div class="sb-games" id="sb-games">Juegos 0 - 0 · Primero a 2</div>
+</div>
+
+<!-- Contextual Prompt -->
+<div id="hint-chip"><span class="k">A</span><span id="hint-txt">Interactuar</span></div>
+
+<!-- Title Screen -->
+<div id="title-screen">
+  <h1 class="ts-logo">TENNIS MMO</h1>
+  <div class="ts-tag">Club Online de Tenis</div>
+  <div class="ts-box" id="ts-menu"></div>
+  <div class="ts-press">Cruceta: mover · A: confirmar · B: volver / correr</div>
+</div>
+
+<!-- RPG Dialogue -->
+<div id="dialog">
+  <div class="dlg-speaker" id="dlg-sp">Coach</div>
+  <div class="dlg-text" id="dlg-tx"></div>
+  <div class="dlg-next">Pulsa A para continuar · B cerrar</div>
+</div>
+
+<!-- Modal List (Shop / Ranking / Info) -->
+<div id="modal">
+  <div class="m-title">
+    <span id="m-title">Tienda</span>
+    <span class="m-sub" id="m-sub"></span>
+    <button class="m-close" id="m-close" aria-label="Cerrar">×</button>
+  </div>
+  <div class="m-list" id="m-list"></div>
+  <div class="m-foot" id="m-foot">↑↓ Elegir · A Confirmar · B Cerrar</div>
+</div>
+
+<!-- Selector de nombre -->
+<div id="kbd-box">
+  <div class="m-title"><span>Elige tu nombre</span><span class="m-sub">Máx. 10 letras</span></div>
+  <div class="kbd-slots" id="kbd-slots"></div>
+  <div class="kbd-grid" id="kbd-grid"></div>
+  <div class="m-foot">Cruceta: mover · A: poner letra · B: borrar</div>
+</div>
+
+<div id="toast"></div>
+
+<!-- Controles -->
+<div id="controls">
+  <div id="dpad" aria-label="Cruceta">
+    <div class="dpad-ring">
+      <div class="dpad-arm dpad-v"></div>
+      <div class="dpad-arm dpad-h"></div>
+      <div class="dpad-center"></div>
+      <div class="dpad-arrow" id="arr-u"></div>
+      <div class="dpad-arrow" id="arr-d"></div>
+      <div class="dpad-arrow" id="arr-l"></div>
+      <div class="dpad-arrow" id="arr-r"></div>
+    </div>
+  </div>
+  <div id="ab-cluster">
+    <button class="ab-btn" id="btn-b" aria-label="Botón B">
+      <span class="lbl">B</span>
+      <span class="sub" id="lbl-b">Correr</span>
+    </button>
+    <button class="ab-btn" id="btn-a" aria-label="Botón A">
+      <span class="lbl">A</span>
+      <span class="sub" id="lbl-a">Acción</span>
+    </button>
+  </div>
+</div>
+
+<!-- Landscape notice for mobile portrait -->
+<div id="rotate-overlay">
+  <div class="rot-icon">📱</div>
+  <div style="font-size:20px;font-weight:800;">Gira tu celular en horizontal</div>
+  <div style="font-size:13px;color:#94a3b8;max-width:260px;">Tennis MMO se juega mejor con el celular en horizontal.</div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  /* =========================================================
+     1. NETLIFY SERVER ADAPTER (Hook listo para WebSockets)
+     Conexión por WebSocket /ws al servidor autoritativo,
+     endpoint automático /ws del mismo dominio
+     ========================================================= */
+  const NetAdapter = {
+    mode: 'netlify-ws',
+    ws: null,
+    serverUrl: null,
+    connected: false,
+    myId: null,
+    onlineCount: 0,
+    queuedSurface: null,
+    reconnectTimer: null,
+    lastMoveSentAt: 0,
+    sendInput(payload) {
+      if (this.ws && this.ws.readyState === 1) {
+        try { this.ws.send(JSON.stringify(payload)); } catch (_) {}
+      }
+    },
+    attempts: 0,
+    shouldAutoConnect() {
+      if (location.protocol === 'file:' || !location.host) return false;
+      const h = location.hostname;
+      return h === 'localhost' || h === '127.0.0.1' || h.endsWith('.netlify.app');
+    },
+    defaultWsUrl() {
+      if (!this.shouldAutoConnect()) return null;
+      const proto = location.protocol === 'https:' ? 'wss:' : 'ws:';
+      return `${proto}//${location.host}/ws`;
+    },
+    connect(url, force = false) {
+      if (!force && !url && !this.shouldAutoConnect()) {
+        this.connected = false;
+        updateNetBadge();
+        return;
+      }
+      const target = url || (location.host && location.protocol !== 'file:' ? `${location.protocol === 'https:' ? 'wss:' : 'ws:'}//${location.host}/ws` : null);
+      if (!target) {
+        this.connected = false;
+        updateNetBadge();
+        return;
+      }
+      this.serverUrl = target;
+      clearTimeout(this.reconnectTimer);
+      try {
+        const ws = new WebSocket(target);
+        this.ws = ws;
+        ws.addEventListener('open', () => {
+          this.connected = true;
+          this.attempts = 0;
+          updateNetBadge();
+          this.sendInput({ t: 'hello', name: save.name, racket: save.racket });
+          showToast('Conectado al club online');
+        });
+        ws.addEventListener('message', (ev) => {
+          let msg;
+          try { msg = JSON.parse(ev.data); } catch (_) { return; }
+          handleServerMessage(msg);
+        });
+        ws.addEventListener('close', (ev) => {
+          this.connected = false;
+          this.myId = null;
+          this.queuedSurface = null;
+          clearRemotePlayers();
+          if (match && match.isOnline) {
+            exitMatch(true);
+            showToast('Conexión perdida con el rival');
+          }
+          updateNetBadge();
+          // Evita bucles infinitos cuando no hay servidor levantado
+          this.attempts++;
+          if (ev.code === 1012 || this.attempts <= 2) {
+            const delay = ev.code === 1012 ? 350 : 2500;
+            this.reconnectTimer = setTimeout(() => this.connect(target, false), delay);
+          }
+        });
+        ws.addEventListener('error', () => {
+          try { ws.close(); } catch (_) {}
+        });
+      } catch (_) {
+        this.connected = false;
+        updateNetBadge();
+      }
+    }
+  };
+
+  function handleServerMessage(msg) {
+    if (!msg || typeof msg.t !== 'string') return;
+    if (msg.t === 'welcome') {
+      NetAdapter.myId = msg.id;
+      NetAdapter.onlineCount = msg.online || 1;
+      updateNetBadge();
+    } else if (msg.t === 'plaza_state') {
+      NetAdapter.onlineCount = msg.online || 0;
+      updateNetBadge();
+      syncRemotePlayers(msg.players || []);
+    } else if (msg.t === 'queued') {
+      NetAdapter.queuedSurface = msg.surface;
+      showToast(`Buscando rival en ${msg.surface.toUpperCase()}...`);
+    } else if (msg.t === 'queue_left') {
+      NetAdapter.queuedSurface = null;
+      showToast('Saliste de la cola');
+    } else if (msg.t === 'match_start') {
+      NetAdapter.queuedSurface = null;
+      startOnlineMatch(msg);
+    } else if (msg.t === 'match_state' && match && match.isOnline) {
+      applyServerMatchState(msg);
+    } else if (msg.t === 'match_end' && match && match.isOnline) {
+      match.state = 'end';
+      match.bannerTimer = 2.6;
+      const iWon = msg.winnerSide === match.mySide;
+      match.banner = iWon
+        ? (msg.reason === 'disconnect' ? '¡VICTORIA! Rival desconectado' : '¡VICTORIA ONLINE!')
+        : 'DERROTA ONLINE';
+      sfx(iWon ? 'point' : 'fault');
+      updateScoreboard();
+    }
+  }
+
+  /* =========================================================
+     2. PERSISTENCIA SEGURA EN CLIENTE (solo prototipo)
+     ========================================================= */
+  const SAVE_KEY = 'tennis_mmo_save_v1';
+  const RACKETS = [
+    { id: 'wood', name: 'Madera', price: 0, pwr: 1.00, spd: 1.00, color: 0xb45309 },
+    { id: 'graphite', name: 'Grafito', price: 150, pwr: 1.12, spd: 1.05, color: 0x38bdf8 },
+    { id: 'carbon', name: 'Pro Carbono', price: 320, pwr: 1.24, spd: 1.10, color: 0x2ee59d },
+    { id: 'titan', name: 'Titanio Tour', price: 600, pwr: 1.38, spd: 1.16, color: 0xfacc15 }
+  ];
+
+  const defaultSave = () => ({
+    accountId: null,
+    email: '',
+    name: 'Tenista',
+    role: 'admin', // En producción lo asigna únicamente Netlify Database
+    elo: 1000,
+    coins: 120,
+    wins: 0,
+    losses: 0,
+    racket: 'wood',
+    owned: ['wood'],
+    muted: false
+  });
+
+  function loadSave() {
+    try {
+      const raw = localStorage.getItem(SAVE_KEY);
+      if (!raw) return defaultSave();
+      const d = JSON.parse(raw);
+      return Object.assign(defaultSave(), d);
+    } catch (_) {
+      return defaultSave();
+    }
+  }
+  function persistSave() {
+    try { localStorage.setItem(SAVE_KEY, JSON.stringify(save)); } catch (_) {}
+    refreshHUD();
+  }
+  const save = loadSave();
+
+  /* =========================================================
+     3. WEB AUDIO SYNTH (SFX ligeros, desbloqueo en primer toque)
+     ========================================================= */
+  let audioCtx = null;
+  function unlockAudio() {
+    if (!audioCtx && (window.AudioContext || window.webkitAudioContext)) {
+      audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+    }
+    if (audioCtx && audioCtx.state === 'suspended') audioCtx.resume().catch(() => {});
+  }
+  function sfx(type) {
+    if (save.muted || !audioCtx) return;
+    const t = audioCtx.currentTime;
+    const osc = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+    osc.connect(g); g.connect(audioCtx.destination);
+    if (type === 'blip') {
+      osc.type = 'square'; osc.frequency.setValueAtTime(620, t); osc.frequency.exponentialRampToValueAtTime(840, t + 0.045);
+      g.gain.setValueAtTime(0.05, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.06);
+      osc.start(t); osc.stop(t + 0.065);
+    } else if (type === 'hit') {
+      osc.type = 'triangle'; osc.frequency.setValueAtTime(240, t); osc.frequency.exponentialRampToValueAtTime(85, t + 0.09);
+      g.gain.setValueAtTime(0.22, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.11);
+      osc.start(t); osc.stop(t + 0.12);
+    } else if (type === 'perfect') {
+      osc.type = 'sawtooth'; osc.frequency.setValueAtTime(420, t); osc.frequency.exponentialRampToValueAtTime(140, t + 0.12);
+      g.gain.setValueAtTime(0.18, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+      osc.start(t); osc.stop(t + 0.15);
+    } else if (type === 'lob') {
+      osc.type = 'sine'; osc.frequency.setValueAtTime(300, t); osc.frequency.exponentialRampToValueAtTime(520, t + 0.12);
+      g.gain.setValueAtTime(0.14, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.14);
+      osc.start(t); osc.stop(t + 0.15);
+    } else if (type === 'bounce') {
+      osc.type = 'sine'; osc.frequency.setValueAtTime(150, t); osc.frequency.exponentialRampToValueAtTime(68, t + 0.06);
+      g.gain.setValueAtTime(0.10, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.07);
+      osc.start(t); osc.stop(t + 0.08);
+    } else if (type === 'point') {
+      osc.type = 'triangle'; osc.frequency.setValueAtTime(523.25, t);
+      osc.frequency.setValueAtTime(659.25, t + 0.08);
+      osc.frequency.setValueAtTime(783.99, t + 0.16);
+      g.gain.setValueAtTime(0.12, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.34);
+      osc.start(t); osc.stop(t + 0.35);
+    } else if (type === 'fault') {
+      osc.type = 'sawtooth'; osc.frequency.setValueAtTime(190, t); osc.frequency.exponentialRampToValueAtTime(120, t + 0.18);
+      g.gain.setValueAtTime(0.09, t); g.gain.exponentialRampToValueAtTime(0.001, t + 0.22);
+      osc.start(t); osc.stop(t + 0.23);
+    }
+  }
+
+  /* =========================================================
+     4. CONTROLES (Cruceta multi-touch + A/B + Teclado)
+     ========================================================= */
+  const input = { u: false, d: false, l: false, r: false, a: false, b: false };
+  const justPressed = { u: false, d: false, l: false, r: false, a: false, b: false };
+  function setDir(u, d, l, r) {
+    if (u && !input.u) justPressed.u = true;
+    if (d && !input.d) justPressed.d = true;
+    if (l && !input.l) justPressed.l = true;
+    if (r && !input.r) justPressed.r = true;
+    input.u = u; input.d = d; input.l = l; input.r = r;
+    document.getElementById('arr-u').classList.toggle('on', u);
+    document.getElementById('arr-d').classList.toggle('on', d);
+    document.getElementById('arr-l').classList.toggle('on', l);
+    document.getElementById('arr-r').classList.toggle('on', r);
+  }
+  function setBtn(name, down) {
+    if (down && !input[name]) justPressed[name] = true;
+    input[name] = down;
+    document.getElementById('btn-' + name).classList.toggle('pressed', down);
+    if (down) unlockAudio();
+  }
+
+  // Cruceta táctil con diagonales
+  const dpadEl = document.getElementById('dpad');
+  let dpadPid = null;
+  function updateDpadFromPoint(x, y) {
+    const rect = dpadEl.getBoundingClientRect();
+    const cx = rect.left + rect.width / 2;
+    const cy = rect.top + rect.height / 2;
+    const dx = x - cx;
+    const dy = y - cy;
+    const dist = Math.hypot(dx, dy);
+    if (dist < 14) { setDir(false, false, false, false); return; }
+    const nx = dx / dist, ny = dy / dist;
+    setDir(ny < -0.38, ny > 0.38, nx < -0.38, nx > 0.38);
+  }
+  dpadEl.addEventListener('pointerdown', (e) => {
+    e.preventDefault(); unlockAudio();
+    dpadPid = e.pointerId;
+    dpadEl.setPointerCapture(e.pointerId);
+    updateDpadFromPoint(e.clientX, e.clientY);
+  });
+  dpadEl.addEventListener('pointermove', (e) => {
+    if (e.pointerId !== dpadPid) return;
+    e.preventDefault();
+    updateDpadFromPoint(e.clientX, e.clientY);
+  });
+  function releaseDpad(e) {
+    if (e.pointerId !== dpadPid) return;
+    dpadPid = null;
+    setDir(false, false, false, false);
+  }
+  dpadEl.addEventListener('pointerup', releaseDpad);
+  dpadEl.addEventListener('pointercancel', releaseDpad);
+
+  // A / B buttons
+  ['a', 'b'].forEach((k) => {
+    const el = document.getElementById('btn-' + k);
+    el.addEventListener('pointerdown', (e) => {
+      e.preventDefault(); el.setPointerCapture(e.pointerId); setBtn(k, true);
+    });
+    el.addEventListener('pointerup', (e) => { e.preventDefault(); setBtn(k, false); });
+    el.addEventListener('pointercancel', () => setBtn(k, false));
+  });
+
+  // Keyboard bindings
+  const keyState = {};
+  function syncKeys() {
+    setDir(
+      !!(keyState.ArrowUp || keyState.KeyW),
+      !!(keyState.ArrowDown || keyState.KeyS),
+      !!(keyState.ArrowLeft || keyState.KeyA),
+      !!(keyState.ArrowRight || keyState.KeyD)
+    );
+  }
+  window.addEventListener('keydown', (e) => {
+    unlockAudio();
+    if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space'].includes(e.code)) e.preventDefault();
+    if (keyState[e.code]) return;
+    keyState[e.code] = true;
+    syncKeys();
+    if (e.code === 'KeyZ' || e.code === 'Space' || e.code === 'Enter') setBtn('a', true);
+    if (e.code === 'KeyX' || e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'Escape') setBtn('b', true);
+  });
+  window.addEventListener('keyup', (e) => {
+    keyState[e.code] = false;
+    syncKeys();
+    if (e.code === 'KeyZ' || e.code === 'Space' || e.code === 'Enter') setBtn('a', false);
+    if (e.code === 'KeyX' || e.code === 'ShiftLeft' || e.code === 'ShiftRight' || e.code === 'Escape') setBtn('b', false);
+  });
+
+  document.getElementById('btn-mute').addEventListener('click', () => {
+    unlockAudio();
+    save.muted = !save.muted;
+    persistSave();
+  });
+  let modalReturnMode = 'overworld';
+  document.getElementById('btn-admin').addEventListener('click', () => {
+    unlockAudio();
+    if (mode === 'modal') {
+      closeModal();
+      return;
+    }
+    if (mode === 'dialog') {
+      $('dialog').classList.remove('show');
+      dialogData = null;
+    }
+    if (mode === 'kbd') $('kbd-box').classList.remove('show');
+    modalReturnMode = mode;
+    if (mode === 'title') $('title-screen').classList.add('hide');
+    openAdminPanel();
+  });
+  document.getElementById('m-close').addEventListener('click', () => {
+    unlockAudio();
+    if (mode === 'modal') closeModal();
+  });
+  document.getElementById('dialog').addEventListener('click', () => {
+    unlockAudio();
+    if (mode === 'dialog') closeDialog();
+  });
+
+  /* =========================================================
+     5. UI HELPERS
+     ========================================================= */
+  const $ = (id) => document.getElementById(id);
+  let toastTimer = null;
+  function showToast(msg, ms = 1900) {
+    const el = $('toast');
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => el.classList.remove('show'), ms);
+  }
+  function getCurrentRacket() {
+    return RACKETS.find((r) => r.id === save.racket) || RACKETS[0];
+  }
+  function refreshHUD() {
+    $('hud-name').textContent = save.name;
+    $('hud-av').textContent = (save.name || 'T')[0].toUpperCase();
+    $('hud-elo').textContent = 'ELO ' + save.elo;
+    $('hud-coins').textContent = '🪙 ' + save.coins;
+    $('hud-racket').textContent = '🎾 ' + getCurrentRacket().name;
+    $('btn-mute').textContent = save.muted ? '🔇' : '🔊';
+  }
+  function updateNetBadge() {
+    const online = NetAdapter.connected;
+    $('net-dot').classList.toggle('online', online);
+    $('net-label').textContent = online
+      ? `En línea · ${NetAdapter.onlineCount}`
+      : 'Desconectado';
+  }
+  function updateButtonLabels() {
+    if (mode === 'match' && match) {
+      if (match.state === 'serve' && match.server === (match.mySide || 'p1')) {
+        $('lbl-a').textContent = match.ball.toss > 0 ? '¡Sacar!' : 'Lanzar';
+        $('lbl-b').textContent = '—';
+      } else if (match.queue && !match.queue.combo) {
+        $('lbl-a').textContent = match.queue.k === 'a' ? (match.p1.power >= 100 ? '¡Súper!' : 'Plano') : 'Dejada';
+        $('lbl-b').textContent = match.queue.k === 'a' ? 'Globo' : 'Amague';
+      } else {
+        $('lbl-a').textContent = 'Liftado';
+        $('lbl-b').textContent = 'Cortado';
+      }
+    } else if (mode === 'title' || mode === 'modal' || mode === 'dialog' || mode === 'kbd') {
+      $('lbl-a').textContent = 'OK';
+      $('lbl-b').textContent = mode === 'kbd' ? 'Borrar' : 'Volver';
+    } else {
+      $('lbl-a').textContent = activeTarget ? activeTarget.shortLabel : 'Acción';
+      $('lbl-b').textContent = 'Correr';
+    }
+  }
+  refreshHUD(); updateNetBadge();
+
+  /* =========================================================
+     6. PIXI.JS SETUP (con fallback visual si no carga el CDN)
+     ========================================================= */
+  const hasPixi = typeof window.PIXI !== 'undefined';
+  const wrap = $('game-wrap');
+  let app = null;
+  let worldLayer = null;
+  let matchLayer = null;
+
+  if (hasPixi) {
+    if (PIXI.BaseTexture && PIXI.SCALE_MODES) PIXI.BaseTexture.defaultOptions.scaleMode = PIXI.SCALE_MODES.NEAREST;
+    app = new PIXI.Application({
+      width: window.innerWidth,
+      height: window.innerHeight,
+      backgroundColor: 0x1e3a2f,
+      antialias: true,
+      resolution: Math.min(window.devicePixelRatio || 1, 2),
+      autoDensity: true
+    });
+    wrap.appendChild(app.view);
+    worldLayer = new PIXI.Container();
+    matchLayer = new PIXI.Container();
+    matchLayer.visible = false;
+    app.stage.addChild(worldLayer, matchLayer);
+  } else {
+    const fb = document.createElement('canvas');
+    fb.width = window.innerWidth;
+    fb.height = window.innerHeight;
+    fb.style.cssText = 'position:fixed;inset:0;width:100%;height:100%;display:block;';
+    wrap.appendChild(fb);
+    const fctx = fb.getContext('2d');
+    const drawFallback = () => {
+      const w = fb.width, h = fb.height;
+      fctx.fillStyle = '#2d6a4f'; fctx.fillRect(0, 0, w, h);
+      const cw = Math.min(w * 0.72, 620), ch = Math.min(h * 0.56, 320);
+      const cx = (w - cw) / 2, cy = (h - ch) / 2;
+      fctx.fillStyle = '#c25934'; fctx.fillRect(cx, cy, cw, ch);
+      fctx.strokeStyle = 'rgba(255,255,255,0.9)'; fctx.lineWidth = 3;
+      fctx.strokeRect(cx, cy, cw, ch);
+      fctx.beginPath(); fctx.moveTo(w / 2, cy); fctx.lineTo(w / 2, cy + ch);
+      fctx.moveTo(cx + cw * 0.25, cy); fctx.lineTo(cx + cw * 0.25, cy + ch);
+      fctx.moveTo(cx + cw * 0.75, cy); fctx.lineTo(cx + cw * 0.75, cy + ch);
+      fctx.moveTo(cx + cw * 0.25, h / 2); fctx.lineTo(cx + cw * 0.75, h / 2);
+      fctx.stroke();
+    };
+    drawFallback();
+    window.addEventListener('resize', () => { fb.width = window.innerWidth; fb.height = window.innerHeight; drawFallback(); });
+    $('net-label').textContent = 'Sin gráficos';
+  }
+
+  /* =========================================================
+     7. ESTADO PRINCIPAL Y MODOS
+     'title' | 'overworld' | 'dialog' | 'modal' | 'kbd' | 'match'
+     ========================================================= */
+  let mode = 'title';
+  let titleSel = 0;
+  const TITLE_ITEMS = ['Entrar al Club', 'Cuenta', 'Cambiar Nombre', '🛠️ Admin Panel'];
+  let dialogData = null;
+  let modalData = null;
+  let activeTarget = null;
+
+  // Teclado de nombre
+  const KBD_ROWS = [
+    ['1','2','3','4','5','6','7','8','9','0'],
+    ['Q','W','E','R','T','Y','U','I','O','P'],
+    ['A','S','D','F','G','H','J','K','L','-'],
+    ['Z','X','C','V','B','N','M','_','.',' '],
+    ['ESPACIO','BORR','LISTO']
+  ];
+  let kbdState = { r: 1, c: 0, text: '' };
+
+  function triggerTitleSelection() {
+    if (titleSel === 0) {
+      $('title-screen').classList.add('hide');
+      mode = 'overworld';
+      sfx('point');
+      showToast('Plaza Central · Esperando jugadores reales');
+    } else if (titleSel === 1) {
+      modalReturnMode = 'title';
+      $('title-screen').classList.add('hide');
+      openAccountMenu();
+    } else if (titleSel === 2) {
+      openKbd();
+    } else if (titleSel === 3) {
+      modalReturnMode = 'title';
+      $('title-screen').classList.add('hide');
+      openAdminPanel();
+    }
+  }
+
+  function renderTitleMenu() {
+    const box = $('ts-menu');
+    box.innerHTML = '';
+    TITLE_ITEMS.forEach((lbl, i) => {
+      const div = document.createElement('div');
+      div.className = 'ts-item' + (i === titleSel ? ' sel' : '');
+      const suffix = i === 2 ? ' (' + save.name + ')' : (i === 1 && save.email ? ' (' + save.email + ')' : '');
+      div.textContent = (i === titleSel ? '▸ ' : '') + lbl + suffix;
+      div.style.cursor = 'pointer';
+      div.addEventListener('click', () => {
+        unlockAudio();
+        titleSel = i;
+        renderTitleMenu();
+        triggerTitleSelection();
+      });
+      box.appendChild(div);
+    });
+  }
+  renderTitleMenu();
+
+  function openDialog(speaker, text, onClose) {
+    mode = 'dialog';
+    dialogData = { speaker, text, onClose };
+    $('dlg-sp').textContent = speaker;
+    $('dlg-tx').textContent = text;
+    $('dialog').classList.add('show');
+    sfx('blip');
+  }
+  function closeDialog() {
+    $('dialog').classList.remove('show');
+    const cb = dialogData && dialogData.onClose;
+    dialogData = null;
+    mode = 'overworld';
+    if (cb) cb();
+  }
+
+  function openModal(title, sub, items, foot, onSelect, initialSel = 0) {
+    if (mode !== 'modal') modalReturnMode = mode;
+    mode = 'modal';
+    const sel = Math.max(0, Math.min(items.length - 1, initialSel || 0));
+    modalData = { title, sub, items, sel, onSelect };
+    $('m-title').textContent = title;
+    $('m-sub').textContent = sub;
+    $('m-foot').textContent = foot || '↑↓ o tocar · A Confirmar · B Cerrar';
+    renderModal();
+    $('modal').classList.add('show');
+    sfx('blip');
+  }
+  function renderModal() {
+    if (!modalData) return;
+    const list = $('m-list');
+    list.innerHTML = '';
+    let selEl = null;
+    modalData.items.forEach((it, i) => {
+      const row = document.createElement('div');
+      row.className = 'm-row' + (i === modalData.sel ? ' sel' : '');
+      const left = document.createElement('span');
+      left.textContent = (i === modalData.sel ? '▸ ' : '') + it.label;
+      const right = document.createElement('span');
+      right.className = 'm-badge';
+      right.textContent = it.badge || '';
+      row.appendChild(left);
+      if (it.badge) row.appendChild(right);
+      row.addEventListener('click', () => {
+        if (!modalData) return;
+        unlockAudio();
+        modalData.sel = i;
+        renderModal();
+        if (modalData.onSelect) modalData.onSelect(it, i);
+      });
+      list.appendChild(row);
+      if (i === modalData.sel) selEl = row;
+    });
+    if (selEl && selEl.scrollIntoView) selEl.scrollIntoView({ block: 'nearest' });
+  }
+  function closeModal() {
+    $('modal').classList.remove('show');
+    modalData = null;
+    if (modalReturnMode === 'title') {
+      mode = 'title';
+      $('title-screen').classList.remove('hide');
+    } else if (modalReturnMode === 'match' && match) {
+      mode = 'match';
+    } else if (modalReturnMode === 'kbd') {
+      mode = 'kbd';
+      $('kbd-box').classList.add('show');
+    } else {
+      mode = 'overworld';
+    }
+    modalReturnMode = 'overworld';
+    sfx('blip');
+  }
+
+  let kbdReturnMode = 'title';
+  function openKbd(returnTo) {
+    kbdReturnMode = returnTo || (modalReturnMode === 'match' && match ? 'match' : (mode === 'overworld' ? 'overworld' : 'title'));
+    mode = 'kbd';
+    modalData = null;
+    kbdState = { r: 1, c: 0, text: (save.name || '').slice(0, 10) };
+    $('title-screen').classList.add('hide');
+    $('kbd-box').classList.add('show');
+    renderKbd();
+    sfx('blip');
+  }
+  function renderKbd() {
+    const slots = $('kbd-slots');
+    slots.innerHTML = '';
+    for (let i = 0; i < 10; i++) {
+      const sp = document.createElement('span');
+      const isCur = i === Math.min(kbdState.text.length, 9);
+      sp.className = 'kbd-slot' + (isCur ? ' cur' : '');
+      sp.textContent = kbdState.text[i] || '';
+      slots.appendChild(sp);
+    }
+    const grid = $('kbd-grid');
+    grid.innerHTML = '';
+    KBD_ROWS.forEach((row, ri) => {
+      const rDiv = document.createElement('div');
+      rDiv.className = 'kbd-row';
+      row.forEach((ch, ci) => {
+        const k = document.createElement('div');
+        const isWide = ri === KBD_ROWS.length - 1;
+        k.className = 'kbd-key' + (isWide ? ' wide' : '') + (ri === kbdState.r && ci === kbdState.c ? ' sel' : '');
+        k.textContent = ch === ' ' ? '␣' : ch;
+        rDiv.appendChild(k);
+      });
+      grid.appendChild(rDiv);
+    });
+  }
+  function confirmKbd() {
+    const clean = kbdState.text.trim();
+    if (clean.length >= 2) {
+      save.name = clean;
+      persistSave();
+      showToast('Nombre guardado: ' + save.name);
+      if (playerSprite && playerSprite.label) playerSprite.label.text = save.name;
+      NetAdapter.sendInput({ t: 'hello', name: save.name, racket: save.racket });
+    }
+    $('kbd-box').classList.remove('show');
+    if (kbdReturnMode === 'match' && match) {
+      mode = 'match';
+      updateScoreboard();
+    } else if (kbdReturnMode === 'overworld') {
+      mode = 'overworld';
+    } else {
+      mode = 'title';
+      $('title-screen').classList.remove('hide');
+    }
+    kbdReturnMode = 'title';
+    renderTitleMenu();
+    sfx('point');
+  }
+
+  /* =========================================================
+     8. MUNDO ABIERTO (PLAZA CENTRAL EN PIXI.JS)
+     ========================================================= */
+  const MAP_W = 1480;
+  const MAP_H = 980;
+  const WORLD_WALLS = [
+    // Borde del mapa
+    { x: 0, y: 0, w: MAP_W, h: 48 },
+    { x: 0, y: MAP_H - 40, w: MAP_W, h: 40 },
+    { x: 0, y: 0, w: 40, h: MAP_H },
+    { x: MAP_W - 40, y: 0, w: 40, h: MAP_H },
+    // Tienda de Raquetas (izquierda arriba)
+    { x: 110, y: 120, w: 220, h: 130 },
+    // Club House / Ranking (centro arriba)
+    { x: 610, y: 95, w: 260, h: 135 },
+    // Fuente central
+    { x: 675, y: 425, w: 130, h: 100 }
+  ];
+
+  const INTERACTABLES = [
+    {
+      id: 'court-clay', x: 1140, y: 270, r: 90, shortLabel: 'Entrar',
+      prompt: 'Cancha Central (Clay) · PvP Online',
+      action: () => requestOnlineMatch('clay')
+    },
+    {
+      id: 'court-grass', x: 1140, y: 690, r: 90, shortLabel: 'Entrar',
+      prompt: 'Cancha Norte (Césped) · PvP Online',
+      action: () => requestOnlineMatch('grass')
+    },
+    {
+      id: 'court-hard', x: 300, y: 710, r: 90, shortLabel: 'Entrar',
+      prompt: 'Pista Dura · PvP Online',
+      action: () => requestOnlineMatch('hard')
+    },
+    {
+      id: 'shop', x: 220, y: 278, r: 62, shortLabel: 'Tienda',
+      prompt: 'Tienda de Raquetas',
+      action: openShop
+    },
+    {
+      id: 'club', x: 740, y: 256, r: 68, shortLabel: 'Ranking',
+      prompt: 'Club House · Ranking MMO',
+      action: openRanking
+    },
+    {
+      id: 'coach', x: 540, y: 485, r: 54, shortLabel: 'Hablar',
+      prompt: 'Coach Martín',
+      action: () => openDialog(
+        'Coach Martín',
+        '¡Bienvenido a Tennis MMO! Aquí todos los partidos competitivos son contra jugadores reales en las tres canchas del club.'
+      )
+    }
+  ];
+
+  const player = { x: 740, y: 590, vx: 0, vy: 0, dir: 'd', walkT: 0, r: 16 };
+  let playerSprite = null;
+  let fountainRing = null;
+  const simPlayers = [];
+  const remotePlayers = new Map(); // id -> { x, y, tx, ty, name, elo, sprite, walkT }
+  function clearRemotePlayers() {
+    if (!worldLayer) return;
+    for (const rp of remotePlayers.values()) {
+      if (rp.sprite) worldLayer.removeChild(rp.sprite);
+    }
+    remotePlayers.clear();
+  }
+  function syncRemotePlayers(list) {
+    if (!hasPixi || !worldLayer) return;
+    const seen = new Set();
+    for (const p of list) {
+      if (p.id === NetAdapter.myId) continue;
+      seen.add(p.id);
+      let rp = remotePlayers.get(p.id);
+      if (!rp) {
+        const sp = makeCharacterSprite(p.name, 0x38bdf8, 0x0f172a, p.elo || 1000);
+        sp.position.set(p.x, p.y);
+        worldLayer.addChild(sp);
+        rp = { x: p.x, y: p.y, tx: p.x, ty: p.y, name: p.name, elo: p.elo || 1000, sprite: sp, walkT: 0 };
+        remotePlayers.set(p.id, rp);
+      } else {
+        rp.tx = p.x;
+        rp.ty = p.y;
+        if (rp.name !== p.name) {
+          rp.name = p.name;
+          if (rp.sprite.label) rp.sprite.label.text = `${p.name} · ${p.elo || 1000}`;
+        }
+      }
+    }
+    for (const [id, rp] of remotePlayers.entries()) {
+      if (!seen.has(id)) {
+        if (rp.sprite) worldLayer.removeChild(rp.sprite);
+        remotePlayers.delete(id);
+      }
+    }
+  }
+  let dustParticles = [];
+  let dustGfx = null;
+
+  // Generador de sprites pixel art (16x24, vista frontal y trasera, 3 cuadros de paso)
+  const PIXEL_ART_ROWS = [
+    '....hhhhhh....','...hhhhhhhh...','..hhhhhhhhhh..','...hkkkkkkh...','..hkkekkekkh..',
+    '..hkkkkkkkkh..','...kkkmmkkk...','...kkkkkk.....','..sssswwssss..','.ssssssssssss.',
+    '.kksssssssskk.','.kk.ssssss.kk.','....ssssss....','....wwwwww....','....ww..ww....'
+  ];
+  const hexCss = (n) => (typeof n === 'string' ? n : '#' + (n >>> 0).toString(16).padStart(6, '0'));
+
+  function makePixelCharTextures(hairCol, shirtCol, skinCol, back) {
+    return [0, 1, 2].map((frame) => {
+      const cv = document.createElement('canvas');
+      cv.width = 16; cv.height = 24;
+      const ctx = cv.getContext('2d');
+      ctx.imageSmoothingEnabled = false;
+      const pal = {
+        h: hexCss(hairCol),
+        k: hexCss(skinCol),
+        e: back ? hexCss(hairCol) : '#1d1533',
+        m: back ? hexCss(hairCol) : '#8a4b3a',
+        s: hexCss(shirtCol),
+        w: '#e2e8f0'
+      };
+      PIXEL_ART_ROWS.forEach((row, j) => {
+        for (let i = 0; i < row.length; i++) {
+          let ch = row[i];
+          if (ch === '.') continue;
+          if (back && j > 2 && j < 6 && ch === 'k' && i > 2 && i < 11) ch = 'h';
+          ctx.fillStyle = pal[ch];
+          ctx.fillRect(1 + i, j, 1, 1);
+        }
+      });
+      const leg = frame === 1 ? 2 : frame === 2 ? -2 : 0;
+      [[4, leg], [8, -leg]].forEach(([dx, l]) => {
+        ctx.fillStyle = hexCss(skinCol);
+        ctx.fillRect(1 + dx, 15, 2, 4 - Math.max(0, l));
+        ctx.fillStyle = '#ffffff';
+        ctx.fillRect(dx, 19 - Math.max(0, l), 4, 2);
+      });
+      return PIXI.Texture.from(cv);
+    });
+  }
+
+  function makeCharacterSprite(name, shirtColor, hairColor, eloText, opts = {}) {
+    const back = !!opts.back;
+    const skinColor = opts.skin || 0xf6c59a;
+    const showTag = opts.showTag !== false;
+    const texFront = makePixelCharTextures(hairColor, shirtColor, skinColor, false);
+    const texBack = makePixelCharTextures(hairColor, shirtColor, skinColor, true);
+
+    const c = new PIXI.Container();
+    const shadow = new PIXI.Graphics();
+    shadow.beginFill(0x000000, 0.30).drawRect(-12, 10, 24, 5).endFill();
+    c.addChild(shadow);
+
+    const body = new PIXI.Container();
+    const spr = new PIXI.Sprite(back ? texBack[0] : texFront[0]);
+    spr.anchor.set(0.5, 1);
+    spr.scale.set(2.0);
+    spr.y = 14;
+    body.addChild(spr);
+
+    // Raqueta pixel art en mano
+    const racketG = new PIXI.Graphics();
+    body.addChild(racketG);
+
+    c.addChild(body);
+    c.body = body;
+    c.spr = spr;
+    c.racketG = racketG;
+    c.texFront = texFront;
+    c.texBack = texBack;
+    c.isBack = back;
+    c.walkPhase = 0;
+
+    c.setPose = (frameIdx, isBack, swingProgress) => {
+      const f = ((frameIdx | 0) % 3 + 3) % 3;
+      c.isBack = isBack;
+      spr.texture = (isBack ? texBack : texFront)[f];
+      // Dibujo de la raqueta con animación de golpe
+      const side = isBack ? 1 : -1;
+      const ang = swingProgress >= 0 ? side * (2.0 - swingProgress * 4.0) : side * 0.55;
+      const rx = side * 12;
+      const ry = -6;
+      const hx = rx + Math.sin(ang) * 16;
+      const hy = ry - Math.cos(ang) * 16;
+      racketG.clear();
+      racketG.lineStyle(3, 0x1d1533, 1).moveTo(rx, ry).lineTo(hx, hy).lineStyle(0);
+      racketG.beginFill(0xe53935).drawCircle(hx, hy, 5.5).endFill();
+      racketG.beginFill(0xffffff, 0.72).drawCircle(hx, hy, 3.2).endFill();
+    };
+    c.setPose(0, back, -1);
+
+    // Etiqueta de nombre compacta
+    const tagBg = new PIXI.Graphics();
+    const labelStr = eloText ? `${name} · ${eloText}` : name;
+    const label = new PIXI.Text(labelStr, {
+      fontFamily: 'ui-monospace, SFMono-Regular, Menlo, monospace',
+      fontSize: 10, fontWeight: '700', fill: 0xffffff,
+      stroke: 0x0f0a1f, strokeThickness: 3
+    });
+    label.anchor.set(0.5, 1);
+    label.y = -36;
+    const padX = 5;
+    tagBg.beginFill(0x0f0a1f, 0.76).drawRoundedRect(-label.width / 2 - padX, -50, label.width + padX * 2, 15, 4).endFill();
+    if (showTag) c.addChild(tagBg, label);
+    c.label = label;
+    return c;
+  }
+
+  function buildWorld() {
+    if (!hasPixi) return;
+    worldLayer.removeChildren();
+
+    // Base grass lawn
+    const bg = new PIXI.Graphics();
+    bg.beginFill(0x3a7d44).drawRect(0, 0, MAP_W, MAP_H).endFill();
+    // Subtle checkerboard grass stripes
+    for (let y = 0; y < MAP_H; y += 64) {
+      for (let x = 0; x < MAP_W; x += 64) {
+        if (((x / 64) + (y / 64)) % 2 === 0) {
+          bg.beginFill(0x438c4e, 0.45).drawRect(x, y, 64, 64).endFill();
+        }
+      }
+    }
+    // Stone plaza roads
+    bg.beginFill(0xd7cfb8).drawRoundedRect(120, 260, 1240, 88, 22).endFill();
+    bg.beginFill(0xd7cfb8).drawRoundedRect(640, 210, 200, 620, 24).endFill();
+    bg.beginFill(0xd7cfb8).drawRoundedRect(160, 620, 1160, 80, 22).endFill();
+    bg.beginFill(0xe5dec9).drawRoundedRect(580, 390, 320, 180, 36).endFill();
+    // Borders
+    bg.beginFill(0x275731).drawRect(0, 0, MAP_W, 44).drawRect(0, MAP_H - 38, MAP_W, 38)
+      .drawRect(0, 0, 38, MAP_H).drawRect(MAP_W - 38, 0, 38, MAP_H).endFill();
+    worldLayer.addChild(bg);
+
+    // Fountain
+    const fnt = new PIXI.Graphics();
+    fnt.beginFill(0x94a3b8).drawRoundedRect(675, 425, 130, 100, 32).endFill();
+    fnt.beginFill(0x0ea5e9).drawRoundedRect(688, 437, 104, 76, 26).endFill();
+    fnt.beginFill(0xe2e8f0).drawCircle(740, 475, 14).endFill();
+    worldLayer.addChild(fnt);
+    fountainRing = new PIXI.Graphics();
+    worldLayer.addChild(fountainRing);
+
+    // Buildings: Tienda de Raquetas
+    const shop = new PIXI.Graphics();
+    shop.beginFill(0x000000, 0.25).drawRoundedRect(118, 136, 220, 124, 14).endFill();
+    shop.beginFill(0xfef3c7).drawRoundedRect(110, 120, 220, 128, 12).endFill();
+    shop.beginFill(0xe11d48).drawRoundedRect(104, 108, 232, 46, 12).endFill();
+    // Stripes
+    for (let sx = 114; sx < 326; sx += 28) {
+      shop.beginFill(0xffffff, 0.85).drawRect(sx, 112, 14, 40).endFill();
+    }
+    shop.beginFill(0x78350f).drawRoundedRect(198, 200, 44, 48, 6).endFill();
+    shop.beginFill(0x38bdf8, 0.85).drawRoundedRect(132, 180, 48, 36, 6).drawRoundedRect(260, 180, 48, 36, 6).endFill();
+    worldLayer.addChild(shop);
+    const shopLbl = new PIXI.Text('TIENDA 🎾', { fontSize: 15, fontWeight: '900', fill: 0xffffff, stroke: 0x4c0519, strokeThickness: 4 });
+    shopLbl.anchor.set(0.5); shopLbl.position.set(220, 96);
+    worldLayer.addChild(shopLbl);
+
+    // Building: Club House / Ranking
+    const club = new PIXI.Graphics();
+    club.beginFill(0x000000, 0.25).drawRoundedRect(618, 112, 260, 126, 16).endFill();
+    club.beginFill(0xe2e8f0).drawRoundedRect(610, 95, 260, 132, 14).endFill();
+    club.beginFill(0x1e3a8a).drawRoundedRect(602, 82, 276, 48, 14).endFill();
+    club.beginFill(0x0f172a).drawRoundedRect(712, 174, 56, 53, 8).endFill();
+    club.beginFill(0x93c5fd, 0.9).drawRoundedRect(634, 154, 56, 40, 6).drawRoundedRect(790, 154, 56, 40, 6).endFill();
+    worldLayer.addChild(club);
+    const clubLbl = new PIXI.Text('CLUB MMO · RANKING', { fontSize: 14, fontWeight: '900', fill: 0xfef08a, stroke: 0x0f172a, strokeThickness: 4 });
+    clubLbl.anchor.set(0.5); clubLbl.position.set(740, 68);
+    worldLayer.addChild(clubLbl);
+
+    // Mini playable court pads on map
+    function drawMiniCourt(cx, cy, surfColor, borderColor, title) {
+      const g = new PIXI.Graphics();
+      g.beginFill(0x000000, 0.22).drawRoundedRect(cx - 142, cy - 86, 284, 178, 16).endFill();
+      g.beginFill(borderColor).drawRoundedRect(cx - 146, cy - 90, 292, 178, 14).endFill();
+      g.beginFill(surfColor).drawRect(cx - 118, cy - 66, 236, 130).endFill();
+      g.lineStyle(3, 0xffffff, 0.95).drawRect(cx - 118, cy - 66, 236, 130);
+      g.moveTo(cx, cy - 66).lineTo(cx, cy + 64);
+      g.moveTo(cx - 60, cy - 66).lineTo(cx - 60, cy + 64);
+      g.moveTo(cx + 60, cy - 66).lineTo(cx + 60, cy + 64);
+      g.moveTo(cx - 60, cy).lineTo(cx + 60, cy);
+      // Net glow
+      g.lineStyle(4, 0x0f172a, 0.7).moveTo(cx, cy - 72).lineTo(cx, cy + 70);
+      worldLayer.addChild(g);
+      const t = new PIXI.Text(title, { fontSize: 13, fontWeight: '800', fill: 0xffffff, stroke: 0x0b1220, strokeThickness: 4 });
+      t.anchor.set(0.5); t.position.set(cx, cy - 104);
+      worldLayer.addChild(t);
+    }
+    drawMiniCourt(1140, 270, 0xc25934, 0x7c2d12, 'CANCHA CENTRAL (CLAY)');
+    drawMiniCourt(1140, 690, 0x2e7d32, 0x14532d, 'CANCHA NORTE (CÉSPED)');
+    drawMiniCourt(300, 710, 0x2563eb, 0x1e3a8a, 'PISTA DURA (HARD)');
+
+    // Decorative trees
+    const trees = [
+      [80, 90], [420, 120], [510, 120], [930, 115], [1390, 100],
+      [85, 430], [440, 390], [900, 420], [1400, 470],
+      [90, 880], [520, 875], [900, 880], [1390, 885]
+    ];
+    trees.forEach(([tx, ty]) => {
+      const tr = new PIXI.Graphics();
+      tr.beginFill(0x000000, 0.24).drawEllipse(tx, ty + 18, 22, 10).endFill();
+      tr.beginFill(0x6b3e26).drawRoundedRect(tx - 6, ty - 2, 12, 22, 4).endFill();
+      tr.beginFill(0x1b5e20).drawCircle(tx, ty - 14, 24).endFill();
+      tr.beginFill(0x2e7d32).drawCircle(tx - 6, ty - 18, 16).endFill();
+      tr.beginFill(0x4caf50, 0.65).drawCircle(tx + 7, ty - 22, 10).endFill();
+      worldLayer.addChild(tr);
+    });
+
+    // Coach NPC
+    const coachSp = makeCharacterSprite('Coach Martín', 0xf59e0b, 0x0f172a, 'NPC');
+    coachSp.position.set(540, 485);
+    worldLayer.addChild(coachSp);
+
+    // Solo jugadores reales conectados por Netlify Server (0 bots / 0 jugadores fake)
+    simPlayers.length = 0;
+
+    dustGfx = new PIXI.Graphics();
+    worldLayer.addChild(dustGfx);
+
+    // Local Player
+    playerSprite = makeCharacterSprite(save.name, 0x2ee59d, 0x0f172a, save.elo);
+    playerSprite.position.set(player.x, player.y);
+    worldLayer.addChild(playerSprite);
+  }
+
+  function collidesWorld(nx, ny) {
+    for (const w of WORLD_WALLS) {
+      if (nx + player.r > w.x && nx - player.r < w.x + w.w && ny + player.r > w.y && ny - player.r < w.y + w.h) {
+        return true;
+      }
+    }
+    return false;
+  }
+
+  function updateWorld(dt) {
+    if (!hasPixi) return;
+    // Animate fountain ripple
+    const pulse = (performance.now() * 0.0018) % 1;
+    fountainRing.clear();
+    fountainRing.lineStyle(2, 0xe0f2fe, (1 - pulse) * 0.75)
+      .drawCircle(740, 475, 14 + pulse * 30);
+
+    // Move local player when in overworld
+    if (mode === 'overworld') {
+      let mx = (input.r ? 1 : 0) - (input.l ? 1 : 0);
+      let my = (input.d ? 1 : 0) - (input.u ? 1 : 0);
+      if (mx !== 0 && my !== 0) { mx *= 0.7071; my *= 0.7071; }
+      const speed = (input.b ? 255 : 172) * getCurrentRacket().spd;
+      const nx = player.x + mx * speed * dt;
+      const ny = player.y + my * speed * dt;
+      if (!collidesWorld(nx, player.y)) player.x = nx;
+      if (!collidesWorld(player.x, ny)) player.y = ny;
+
+      const moving = mx !== 0 || my !== 0;
+      if (moving) {
+        player.walkT += dt * (input.b ? 14 : 9);
+        playerSprite.body.y = Math.abs(Math.sin(player.walkT)) * -2.2;
+        if (playerSprite.setPose) playerSprite.setPose(Math.sin(player.walkT) > 0 ? 1 : 2, my < 0, -1);
+        if (input.b && Math.random() < 0.35) {
+          dustParticles.push({ x: player.x, y: player.y + 12, life: 0.35, r: 4 });
+        }
+        const nowMs = performance.now();
+        if (nowMs - NetAdapter.lastMoveSentAt >= 50) {
+          NetAdapter.lastMoveSentAt = nowMs;
+          NetAdapter.sendInput({ t: 'move', mx, my, sprint: input.b });
+        }
+      } else {
+        playerSprite.body.y *= 0.75;
+        if (playerSprite.setPose) playerSprite.setPose(0, playerSprite.isBack, -1);
+        if (NetAdapter.lastMoveSentAt !== 0) {
+          NetAdapter.lastMoveSentAt = 0;
+          NetAdapter.sendInput({ t: 'move', mx: 0, my: 0, sprint: false });
+        }
+      }
+      playerSprite.position.set(player.x, player.y);
+
+      // Check interactables
+      activeTarget = null;
+      let bestDist = Infinity;
+      for (const obj of INTERACTABLES) {
+        const d = Math.hypot(player.x - obj.x, player.y - obj.y);
+        if (d < obj.r && d < bestDist) {
+          bestDist = d;
+          activeTarget = obj;
+        }
+      }
+      if (activeTarget) {
+        $('hint-txt').textContent = activeTarget.prompt;
+        $('hint-chip').classList.add('show');
+        if (justPressed.a) activeTarget.action();
+      } else {
+        $('hint-chip').classList.remove('show');
+      }
+    } else {
+      $('hint-chip').classList.remove('show');
+    }
+
+    // Update dust particles
+    dustGfx.clear();
+    for (let i = dustParticles.length - 1; i >= 0; i--) {
+      const p = dustParticles[i];
+      p.life -= dt;
+      if (p.life <= 0) { dustParticles.splice(i, 1); continue; }
+      dustGfx.beginFill(0xe2e8f0, p.life * 1.4).drawCircle(p.x, p.y, p.r * (1.2 - p.life)).endFill();
+    }
+
+    // Smooth interpolation for real online players
+    for (const rp of remotePlayers.values()) {
+      const dx = rp.tx - rp.x, dy = rp.ty - rp.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 1.5) {
+        const step = Math.min(1, dt * 10);
+        rp.x += dx * step;
+        rp.y += dy * step;
+        rp.walkT += dt * 9;
+        rp.sprite.body.y = Math.abs(Math.sin(rp.walkT)) * -2.8;
+      } else {
+        rp.sprite.body.y *= 0.75;
+      }
+      rp.sprite.position.set(rp.x, rp.y);
+    }
+
+    // Simulate MMO players roaming (vacío: 0 bots)
+    for (const sp of simPlayers) {
+      sp.wait -= dt;
+      const dx = sp.tx - sp.x, dy = sp.ty - sp.y;
+      const dist = Math.hypot(dx, dy);
+      if (dist > 6) {
+        const v = 64 * dt;
+        sp.x += (dx / dist) * v;
+        sp.y += (dy / dist) * v;
+        sp.walkT += dt * 7;
+        sp.sprite.body.y = Math.abs(Math.sin(sp.walkT)) * -2.5;
+      } else {
+        sp.sprite.body.y *= 0.8;
+        if (sp.wait <= 0) {
+          sp.tx = 420 + Math.random() * 540;
+          sp.ty = 265 + Math.random() * 440;
+          if (sp.tx > 640 && sp.tx < 840 && sp.ty > 395 && sp.ty < 555) sp.ty = 610;
+          sp.wait = 1.6 + Math.random() * 2.8;
+        }
+      }
+      sp.sprite.position.set(sp.x, sp.y);
+    }
+
+    // Smooth camera follow
+    const vw = app.screen.width, vh = app.screen.height;
+    const camX = Math.max(vw - MAP_W, Math.min(0, vw / 2 - player.x));
+    const camY = Math.max(vh - MAP_H, Math.min(0, vh / 2 - player.y));
+    worldLayer.position.x += (camX - worldLayer.position.x) * Math.min(1, dt * 8);
+    worldLayer.position.y += (camY - worldLayer.position.y) * Math.min(1, dt * 8);
+  }
+
+  /* =========================================================
+     9. MENÚS: TIENDA Y RANKING
+     ========================================================= */
+  function openShop() {
+    const items = RACKETS.map((r) => {
+      const own = save.owned.includes(r.id);
+      const eq = save.racket === r.id;
+      return {
+        id: r.id,
+        label: r.name + ` (PWR +${Math.round((r.pwr - 1) * 100)}%)`,
+        badge: eq ? 'EQUIPADA' : (own ? 'Equipar' : '🪙 ' + r.price)
+      };
+    });
+    openModal('Tienda de Raquetas', '🪙 ' + save.coins, items, '↑↓ Elegir · A Comprar/Equipar · B Cerrar', (it) => {
+      const rk = RACKETS.find((x) => x.id === it.id);
+      if (!rk) return;
+      if (save.owned.includes(rk.id)) {
+        save.racket = rk.id;
+        persistSave();
+        showToast('Raqueta equipada: ' + rk.name);
+        closeModal();
+      } else if (save.coins >= rk.price) {
+        save.coins -= rk.price;
+        save.owned.push(rk.id);
+        save.racket = rk.id;
+        persistSave();
+        sfx('point');
+        showToast('¡Compraste ' + rk.name + '!');
+        closeModal();
+      } else {
+        sfx('fault');
+        showToast('Necesitas 🪙 ' + rk.price);
+      }
+    });
+  }
+
+  function requestOnlineMatch(surfaceKey) {
+    if (!NetAdapter.connected) {
+      openDialog(
+        'Club Online',
+        'No hay conexión con el club online en este momento. Intenta de nuevo cuando el servicio esté disponible.'
+      );
+      return;
+    }
+    if (NetAdapter.queuedSurface === surfaceKey) {
+      NetAdapter.sendInput({ t: 'leave_queue' });
+      return;
+    }
+    NetAdapter.sendInput({ t: 'queue', surface: surfaceKey });
+    showToast('Buscando rival real...');
+  }
+
+  function openAccountMenu() {
+    const items = [
+      { id: 'status', label: save.accountId ? `Conectado: ${save.name}` : 'Sin cuenta vinculada (Local)', badge: save.role.toUpperCase() },
+      { id: 'register', label: 'Crear cuenta nueva', badge: 'Próx.' },
+      { id: 'login', label: 'Iniciar sesión (Email/Clave)', badge: 'Próx.' },
+      { id: 'rename', label: 'Cambiar nombre de jugador', badge: save.name }
+    ];
+    openModal('Cuenta', NetAdapter.connected ? 'En línea' : 'Local', items, 'Tocar o ↑↓ · A Abrir · B Cerrar', (it) => {
+      if (it.id === 'rename') {
+        $('modal').classList.remove('show');
+        openKbd(modalReturnMode);
+      } else if (it.id === 'register' || it.id === 'login') {
+        closeModal();
+        openDialog(
+          'Cuenta',
+          'El registro y el inicio de sesión estarán disponibles próximamente.'
+        );
+      } else {
+        closeModal();
+      }
+    });
+  }
+
+  function openAdminPanel(keepSel = 0) {
+    // En el prototipo local, garantiza acceso al panel Dev aunque haya un save antiguo
+    if (save.role !== 'admin') save.role = 'admin';
+    const inMatchNow = !!match;
+    const items = [];
+    if (inMatchNow) {
+      items.push({ id: 'exitmatch', label: '🚪 Salir del partido actual', badge: 'VOLVER' });
+    }
+    items.push(
+      { id: 'devclay', label: '🏟️ Práctica Dev · Clay (Polvo)', badge: 'SOLO DEV' },
+      { id: 'devgrass', label: '🌿 Práctica Dev · Césped', badge: 'SOLO DEV' },
+      { id: 'devhard', label: '🔷 Práctica Dev · Pista Dura', badge: 'SOLO DEV' },
+      { id: 'coins100', label: '➕ Añadir 100 monedas', badge: '🪙 ' + save.coins },
+      { id: 'coins1000', label: '➕ Añadir 1,000 monedas', badge: 'DEV' },
+      { id: 'elo50', label: '📈 Subir +50 ELO', badge: 'ELO ' + save.elo },
+      { id: 'eloreset', label: '↺ Resetear ELO a 1000', badge: 'DEV' },
+      { id: 'allrackets', label: '🎾 Desbloquear todas las raquetas', badge: `${save.owned.length}/${RACKETS.length}` },
+      { id: 'reconnect', label: '🌐 Reconectar al club', badge: NetAdapter.connected ? 'ON' : 'OFF' },
+      { id: 'account', label: '👤 Abrir menú de Cuenta', badge: save.role.toUpperCase() },
+      { id: 'resetsave', label: '🗑️ Resetear datos locales', badge: 'DEV' }
+    );
+    openModal('🛠️ Admin Panel (Dev)', `Usuario: ${save.name}`, items, 'Tocar o ↑↓ · A Ejecutar · B Cerrar', (it, idx) => {
+      if (it.id === 'exitmatch') {
+        modalReturnMode = 'overworld';
+        closeModal();
+        exitMatch();
+      } else if (it.id === 'devclay' || it.id === 'devgrass' || it.id === 'devhard') {
+        const surfKey = it.id.replace('dev', '');
+        modalReturnMode = 'overworld';
+        closeModal();
+        startMatch(surfKey, 'Práctica Dev', save.elo, 0.85, true);
+      } else if (it.id === 'coins100') {
+        save.coins += 100; persistSave(); sfx('point'); showToast('+100 🪙 añadidos'); openAdminPanel(idx);
+      } else if (it.id === 'coins1000') {
+        save.coins += 1000; persistSave(); sfx('point'); showToast('+1,000 🪙 añadidos'); openAdminPanel(idx);
+      } else if (it.id === 'elo50') {
+        save.elo += 50; persistSave(); sfx('point'); showToast('+50 ELO'); openAdminPanel(idx);
+      } else if (it.id === 'eloreset') {
+        save.elo = 1000; persistSave(); sfx('blip'); showToast('ELO reseteado a 1000'); openAdminPanel(idx);
+      } else if (it.id === 'allrackets') {
+        save.owned = RACKETS.map((r) => r.id); save.racket = 'titan'; persistSave(); sfx('point');
+        showToast('Todas las raquetas desbloqueadas'); openAdminPanel(idx);
+      } else if (it.id === 'reconnect') {
+        NetAdapter.attempts = 0;
+        NetAdapter.connect(null, true);
+        showToast(NetAdapter.shouldAutoConnect() ? 'Reconectando...' : 'Sin conexión disponible');
+        openAdminPanel(idx);
+      } else if (it.id === 'account') {
+        openAccountMenu();
+      } else if (it.id === 'resetsave') {
+        const fresh = defaultSave();
+        Object.assign(save, fresh);
+        persistSave();
+        if (playerSprite && playerSprite.label) playerSprite.label.text = save.name;
+        showToast('Datos locales reseteados');
+        openAdminPanel(idx);
+      }
+    }, keepSel);
+  }
+
+  function openRanking() {
+    const items = [
+      { label: `#1 ${save.name} (Tú)`, badge: 'ELO ' + save.elo }
+    ];
+    openModal('Ranking del Club', `V ${save.wins} · D ${save.losses}`, items, 'Clasificación en línea · B cerrar', () => closeModal());
+  }
+
+  /* =========================================================
+     10. MOTOR DE TENIS EN PIXI.JS (Cancha Vertical en Perspectiva)
+     ========================================================= */
+  // Coordenadas lógicas de la cancha vertical:
+  // x ∈ [-112, 112] (ancho singles, líneas exteriores ±140)
+  // y ∈ [-240, 240] (largo, red horizontal en y = 0; p1 abajo, p2 arriba)
+  const COURT_HALF_X = 112;
+  const COURT_HALF_Y = 240;
+  const NET_H = 26;
+  const GRAVITY = 280;
+  const AIR_DRAG = 0.08;
+
+  const SURFACES = {
+    clay:  { label: 'Cancha Central · Clay',  bg: 0x4a2010, court: 0xc25934, outer: 0x8f3a1d, speed: 0.94, bounce: 0.78, friction: 0.80 },
+    grass: { label: 'Cancha Norte · Césped',  bg: 0x103821, court: 0x2f855a, outer: 0x1c593a, speed: 1.04, bounce: 0.65, friction: 0.90 },
+    hard:  { label: 'Pista Dura · Hard',      bg: 0x101c3f, court: 0x2563eb, outer: 0x1b368f, speed: 1.02, bounce: 0.74, friction: 0.85 }
+  };
+  const PTS_LABELS = ['0', '15', '30', '40', 'AD'];
+
+  let match = null;
+  let mGfx = null;
+  let mCourtGfx = null;
+  let mOverlayGfx = null;
+  let mNetGfx = null;
+  let mP1Sprite = null;
+  let mP2Sprite = null;
+  let mBallSprite = null;
+  let mShadowSprite = null;
+  let mText = null;
+  let mHitText = null;
+  let mNetShake = 0;
+  let mLastScale = 1;
+  let mOriginX = 0;
+  let mOriginY = 0;
+
+  function clampNum(v, lo, hi) { return Math.max(lo, Math.min(hi, v)); }
+
+  // Proyección 3D en perspectiva vertical (jugador local siempre abajo mirando hacia arriba)
+  function projectCourt(x, y, z = 0) {
+    const flip = (match && match.isOnline && match.mySide === 'p2') ? -1 : 1;
+    const fx = x * flip;
+    const fy = y * flip;
+    const camDist = 920;
+    const persp = camDist / (camDist - fy);
+    const sx = mOriginX + fx * persp * mLastScale * 1.38;
+    const sy = mOriginY + (fy * 0.68 * persp - z * 0.96 * persp) * mLastScale;
+    return { x: sx, y: sy, p: persp };
+  }
+
+  function solveShotVelocity(fromX, fromY, fromZ, targetX, targetY, flightTime, spin, surfSpeed) {
+    const gEff = GRAVITY + spin * 48;
+    const k = AIR_DRAG;
+    let T = Math.max(0.42, flightTime / surfSpeed);
+    const make = (dur) => {
+      const E = (1 - Math.exp(-k * dur)) / k;
+      return {
+        vx: (targetX - fromX) / E,
+        vy: (targetY - fromY) / E,
+        vz: (gEff * dur / k - fromZ) / E - gEff / k
+      };
+    };
+    let v = make(T);
+    // Ajuste suave para pasar la red limpia sin que la pelota se sienta caída
+    if (fromY * targetY < 0) {
+      for (let i = 0; i < 12; i++) {
+        const ratio = 1 + (fromY * k) / v.vy;
+        if (ratio <= 0.02) break;
+        const tNet = -Math.log(ratio) / k;
+        const ENet = (1 - Math.exp(-k * tNet)) / k;
+        const zNet = fromZ + (v.vz + gEff / k) * ENet - (gEff * tNet) / k;
+        if (zNet > NET_H + 6) break;
+        T *= 1.07;
+        v = make(T);
+      }
+    }
+    return v;
+  }
+
+  function stepLocalBall(ball, surf, dt) {
+    const prevY = ball.y;
+    const gEff = GRAVITY + (ball.spin || 0) * 48;
+    const drag = Math.max(0, 1 - AIR_DRAG * dt);
+    ball.vz -= (gEff + AIR_DRAG * ball.vz) * dt;
+    ball.vx *= drag; ball.vy *= drag;
+    ball.x += ball.vx * dt; ball.y += ball.vy * dt; ball.z += ball.vz * dt;
+
+    let hitNet = false, clippedCord = false, bounced = false;
+    // Colisión real con la red horizontal en y = 0
+    if (prevY * ball.y <= 0 && Math.abs(prevY - ball.y) > 0.01 && Math.abs(ball.x) < COURT_HALF_X + 34) {
+      const t = Math.abs(prevY) / (Math.abs(prevY) + Math.abs(ball.y));
+      const zAtNet = ball.z - ball.vz * dt * (1 - t);
+      if (zAtNet < NET_H - 6) {
+        ball.y = prevY > 0 ? 4 : -4;
+        ball.vy *= -0.15; ball.vx *= 0.4; ball.vz = Math.min(ball.vz, 48);
+        ball.netted = true; hitNet = true;
+      } else if (zAtNet < NET_H + 5) {
+        ball.vy *= 0.45; ball.vx *= 0.62; ball.vz = Math.max(ball.vz, 68);
+        clippedCord = true;
+      }
+    }
+    if (ball.z <= 0) {
+      ball.z = 0;
+      if (ball.vz < -16) {
+        const sp = ball.spin || 0;
+        // Rebote ligero y ágil según efecto (topspin sale vivo, cortado frena)
+        const eBase = sp > 0.2 ? 0.78 : sp < -0.2 ? 0.56 : 0.68;
+        const fBase = sp > 0.2 ? 0.92 : sp < -1.0 ? 0.40 : sp < -0.2 ? 0.64 : 0.78;
+        const surfB = (surf.bounce - 0.72) * 0.45;
+        const surfF = (surf.friction - 0.85) * 0.45;
+        ball.vz = -ball.vz * clampNum(eBase + surfB, 0.45, 0.88);
+        ball.vx *= clampNum(fBase + surfF, 0.35, 0.96);
+        ball.vy *= clampNum(fBase + surfF, 0.35, 0.96);
+        ball.spin *= 0.40;
+        ball.bounces++;
+        bounced = true;
+      } else { ball.vz = 0; }
+    }
+    return { bounced, hitNet, clippedCord };
+  }
+
+  function buildBallTexture() {
+    const cv = document.createElement('canvas');
+    cv.width = 24; cv.height = 24;
+    const c = cv.getContext('2d');
+    const g = c.createRadialGradient(8, 8, 2, 12, 12, 11);
+    g.addColorStop(0, '#fef9c3');
+    g.addColorStop(0.55, '#d9f99d');
+    g.addColorStop(1, '#65a30d');
+    c.fillStyle = g;
+    c.beginPath(); c.arc(12, 12, 10, 0, Math.PI * 2); c.fill();
+    c.strokeStyle = 'rgba(255,255,255,0.75)';
+    c.lineWidth = 1.6;
+    c.beginPath(); c.arc(5, 12, 8, -0.9, 0.9); c.stroke();
+    c.beginPath(); c.arc(19, 12, 8, Math.PI - 0.9, Math.PI + 0.9); c.stroke();
+    return PIXI.Texture.from(cv);
+  }
+
+  function buildMatchScene(rivalName) {
+    matchLayer.removeChildren();
+    mCourtGfx = new PIXI.Graphics();
+    mOverlayGfx = new PIXI.Graphics();
+    mNetGfx = new PIXI.Graphics();
+    mGfx = new PIXI.Graphics();
+
+    const amP2 = match.isOnline && match.mySide === 'p2';
+    mP1Sprite = makeCharacterSprite(amP2 ? rivalName : save.name, amP2 ? 0x2e9e5b : 0xe8366f, amP2 ? 0x222034 : 0x7a3b1e, amP2 ? (match.rivalElo || 1000) : save.elo, { back: !amP2, skin: amP2 ? 0xb9774f : 0xf6c59a });
+    mP2Sprite = makeCharacterSprite(amP2 ? save.name : rivalName, amP2 ? 0xe8366f : 0x2e9e5b, amP2 ? 0x7a3b1e : 0x222034, amP2 ? save.elo : (match.rivalElo || 1000), { back: amP2, skin: amP2 ? 0xf6c59a : 0xb9774f });
+
+    mShadowSprite = new PIXI.Graphics();
+    mShadowSprite.beginFill(0x000000, 0.34).drawEllipse(0, 0, 7, 3.6).endFill();
+    mBallSprite = new PIXI.Sprite(buildBallTexture());
+    mBallSprite.anchor.set(0.5);
+
+    mText = new PIXI.Text('', {
+      fontFamily: 'Inter, system-ui, sans-serif', fontSize: 21, fontWeight: '900',
+      fill: 0xffffff, stroke: 0x09111a, strokeThickness: 6
+    });
+    mText.anchor.set(0.5);
+    mHitText = new PIXI.Text('', {
+      fontFamily: 'Inter, system-ui, sans-serif', fontSize: 16, fontWeight: '900',
+      fill: 0xfef08a, stroke: 0x09111a, strokeThickness: 4
+    });
+    mHitText.anchor.set(0.5);
+
+    // Orden de profundidad vertical: fondo cancha -> overlay -> rival (arriba) -> red -> yo (abajo) -> efectos -> pelota -> texto
+    matchLayer.addChild(
+      mCourtGfx,
+      mOverlayGfx,
+      mP2Sprite,
+      mNetGfx,
+      mP1Sprite,
+      mGfx,
+      mShadowSprite,
+      mBallSprite,
+      mText,
+      mHitText
+    );
+  }
+
+  function startMatch(surfaceKey, rivalName, rivalElo, aiSkill, isDevPractice = false) {
+    const surf = SURFACES[surfaceKey] || SURFACES.clay;
+    mode = 'match';
+    worldLayer.visible = false;
+    matchLayer.visible = true;
+    $('hud-top').style.opacity = '0.25';
+    $('scoreboard').classList.add('show');
+    $('hint-chip').classList.remove('show');
+
+    match = {
+      surfaceKey, surf, rivalName, rivalElo, aiSkill, isDevPractice,
+      isOnline: false, mySide: 'p1',
+      state: 'serve',
+      server: 'p1',
+      pts1: 0, pts2: 0, g1: 0, g2: 0,
+      targetGames: 2,
+      banner: 'A: lanzar · A arriba: sacar',
+      bannerTimer: 0,
+      hitStop: 0, shakeT: 0,
+      queue: null,
+      reticle: null,
+      p1: { x: 0, y: 236,  swing: 0, dive: 0, down: 0, dir: 1, vx: 0, power: 0 },
+      p2: { x: 0, y: -236, swing: 0, dive: 0, down: 0, stun: 0, power: 0 },
+      ball: { x: 0, y: 222, z: 22, vx: 0, vy: 0, vz: 0, spin: 0, bounces: 0, toss: 0, netted: false },
+      lastHitter: null,
+      trail: [],
+      sparks: []
+    };
+
+    buildMatchScene(rivalName);
+    updateScoreboard();
+    sfx('blip');
+  }
+
+  function startOnlineMatch(cfg) {
+    startMatch(cfg.surface, cfg.rivalName, cfg.rivalElo || 1000, 1.0, false);
+    match.isOnline = true;
+    match.mySide = cfg.side;
+    match.targetGames = cfg.targetGames || 2;
+    match.banner = cfg.side === 'p1' ? 'A: lanzar · A arriba: sacar' : `Saca ${cfg.rivalName}...`;
+    buildMatchScene(cfg.rivalName);
+    updateScoreboard();
+  }
+
+  function applyServerMatchState(st) {
+    if (!match || !match.isOnline) return;
+    match.state = st.state;
+    match.server = st.server;
+    match.pts1 = st.pts1; match.pts2 = st.pts2;
+    match.g1 = st.g1; match.g2 = st.g2;
+    match.banner = st.banner || '';
+    match.p1.x = st.p1.x; match.p1.y = st.p1.y; match.p1.swing = st.p1.swing; match.p1.dive = st.p1.dive || 0; match.p1.dir = st.p1.dir || 1; match.p1.power = st.p1.power || 0;
+    match.p2.x = st.p2.x; match.p2.y = st.p2.y; match.p2.swing = st.p2.swing; match.p2.dive = st.p2.dive || 0; match.p2.dir = st.p2.dir || 1; match.p2.power = st.p2.power || 0;
+    match.ball.x = st.ball.x; match.ball.y = st.ball.y; match.ball.z = st.ball.z;
+    match.ball.vy = st.ball.vy || 0;
+    match.ball.spin = st.ball.spin || 0;
+    match.trail.push({ x: st.ball.x, y: st.ball.y, z: st.ball.z, spin: match.ball.spin });
+    if (match.trail.length > 9) match.trail.shift();
+    if (Array.isArray(st.fx)) {
+      for (const f of st.fx) {
+        if (f.type === 'bounce') { sfx('bounce'); addSpark(f.x, f.y, 0xf7c9a0, 5); }
+        else if (f.type === 'cord') { mNetShake = 0.35; popHitText('¡Cinta!', 0x38bdf8); addSpark(f.x, 0, 0x38bdf8, 8); sfx('fault'); }
+        else if (f.type === 'net') { mNetShake = 0.45; popHitText('Red', 0xff5d6c); sfx('fault'); }
+        else if (f.type === 'toss') { sfx('lob'); }
+        else if (f.type === 'dive') { popHitText('¡Zambullida!', 0x38bdf8); sfx('lob'); }
+        else if (f.type === 'smash') { match.hitStop = 0.04; match.shakeT = 0.14; popHitText(f.shot === 'super' ? '¡Súper tiro!' : '¡Remate!', 0xfacc15); addSpark(f.x, f.y, 0xfacc15, 12); sfx('perfect'); }
+        else if (f.type === 'hit') { sfx(f.shot === 'globo' ? 'lob' : 'hit'); addSpark(f.x, f.y, f.shot === 'cortado' || f.shot === 'dejada' ? 0x38bdf8 : 0xfde047, 7); }
+        else if (f.type === 'point') { sfx('point'); }
+      }
+    }
+    updateScoreboard();
+  }
+
+  function exitMatch(skipNotify = false) {
+    if (match && match.isOnline && !skipNotify && NetAdapter.connected) {
+      NetAdapter.sendInput({ t: 'leave_match' });
+    }
+    match = null;
+    matchLayer.visible = false;
+    worldLayer.visible = true;
+    $('hud-top').style.opacity = '1';
+    $('scoreboard').classList.remove('show');
+    mode = 'overworld';
+    refreshHUD();
+  }
+
+  function formatPts(a, b) {
+    if (a >= 3 && b >= 3) {
+      if (a === b) return '40 - 40';
+      return a > b ? 'AD - 40' : '40 - AD';
+    }
+    return `${PTS_LABELS[Math.min(a, 3)]} - ${PTS_LABELS[Math.min(b, 3)]}`;
+  }
+  function updateScoreboard() {
+    if (!match) return;
+    const isP2 = match.isOnline && match.mySide === 'p2';
+    const myPts = isP2 ? match.pts2 : match.pts1;
+    const rvPts = isP2 ? match.pts1 : match.pts2;
+    const myG = isP2 ? match.g2 : match.g1;
+    const rvG = isP2 ? match.g1 : match.g2;
+    $('sb-surf').textContent = match.surf.label;
+    $('sb-p1').textContent = save.name;
+    $('sb-p2').textContent = match.rivalName;
+    $('sb-pts').textContent = formatPts(myPts, rvPts);
+    $('sb-games').textContent = `Juegos ${myG} - ${rvG} · Primero a ${match.targetGames}`;
+  }
+
+  function popHitText(txt, color) {
+    if (!mHitText) return;
+    mHitText.text = txt;
+    mHitText.style.fill = color || 0xfef08a;
+    mHitText.alpha = 1;
+  }
+
+  function addSpark(x, y, col, count = 8) {
+    if (!match) return;
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2;
+      const s = 34 + Math.random() * 78;
+      match.sparks.push({ x, y, vx: Math.cos(a) * s, vy: Math.sin(a) * s, life: 0.30, col });
+    }
+  }
+
+  function resetForServe() {
+    if (!match) return;
+    match.state = 'serve';
+    match.queue = null;
+    match.reticle = null;
+    match.trail.length = 0;
+    const isP1 = match.server === 'p1';
+    // Saque fijo al centro (x = 0)
+    match.p1.x = 0; match.p1.y = 236;  match.p1.dive = 0; match.p1.down = 0;
+    match.p2.x = 0; match.p2.y = -236; match.p2.dive = 0; match.p2.down = 0;
+    match.ball.bounces = 0; match.ball.toss = 0; match.ball.netted = false;
+    match.ball.vx = 0; match.ball.vy = 0; match.ball.vz = 0; match.ball.spin = 0;
+    match.ball.z = 22;
+    match.ball.x = isP1 ? match.p1.x : match.p2.x;
+    match.ball.y = isP1 ? match.p1.y - 14 : match.p2.y + 14;
+    match.banner = isP1 ? 'A: lanzar · A arriba: sacar' : 'Saca ' + match.rivalName + '...';
+    match.bannerTimer = isP1 ? 0 : 0.9;
+    match.lastHitter = null;
+    updateScoreboard();
+  }
+
+  function awardPoint(winner, reason) {
+    if (!match || match.state === 'point' || match.state === 'end') return;
+    match.state = 'point';
+    match.queue = null;
+    match.reticle = null;
+    match.bannerTimer = 1.45;
+    if (winner === 'p1') {
+      match.pts1++; sfx('point');
+      match.banner = reason ? `¡Punto! (${reason})` : '¡Punto tuyo!';
+    } else {
+      match.pts2++; sfx('fault');
+      match.banner = reason ? `Punto rival (${reason})` : 'Punto de ' + match.rivalName;
+    }
+    let gameWonBy = null;
+    if (match.pts1 >= 4 && match.pts1 - match.pts2 >= 2) gameWonBy = 'p1';
+    if (match.pts2 >= 4 && match.pts2 - match.pts1 >= 2) gameWonBy = 'p2';
+    if (gameWonBy) {
+      match.pts1 = 0; match.pts2 = 0;
+      if (gameWonBy === 'p1') match.g1++; else match.g2++;
+      match.server = match.server === 'p1' ? 'p2' : 'p1';
+      match.banner = gameWonBy === 'p1' ? '¡Juego para ti!' : 'Juego rival';
+    }
+    if (match.g1 >= match.targetGames || match.g2 >= match.targetGames) {
+      match.state = 'end';
+      const won = match.g1 > match.g2;
+      match.banner = match.isDevPractice
+        ? (won ? 'PRÁCTICA TERMINADA (VICTORIA)' : 'PRÁCTICA TERMINADA')
+        : (won ? '¡VICTORIA!' : 'DERROTA');
+      match.bannerTimer = 2.6;
+    }
+    updateScoreboard();
+  }
+
+  // Curva de puntería suave con la cruceta
+  function shapeAim(v) {
+    const m = Math.abs(v);
+    if (m < 0.12) return 0;
+    return clampNum(Math.sign(v) * Math.pow(m, 0.55), -1, 1);
+  }
+
+  // Calcula objetivo en la cancha contraria según tipo de golpe
+  function shotTargetCoords(side, type, ax, ay) {
+    const dirY = side === 'p1' ? -1 : 1;
+    let d = 182;
+    if (type === 'liftado') d = 190;
+    else if (type === 'cortado') d = 165;
+    else if (type === 'globo') d = 212;
+    else if (type === 'dejada') d = 56;
+    else if (type === 'plano') d = 202;
+    else if (type === 'super') d = 214;
+    else if (type === 'falso') d = 52;
+    else if (type === 'remate') d = 166;
+    const ady = shapeAim(ay) * (-dirY);
+    const ty = dirY * clampNum(d + (ady < 0 ? -ady * 32 : -ady * 38), 42, 224);
+    const tx = clampNum(shapeAim(ax) * 98, -102, 102);
+    return { tx, ty };
+  }
+
+  function fireLocalShot(who, type, ax, ay, charge) {
+    const m = match;
+    const isP1 = who === 'p1';
+    const pl = isP1 ? m.p1 : m.p2;
+    const rk = isP1 ? getCurrentRacket() : { pwr: 1.0 + (m.aiSkill - 0.8) * 0.25 };
+
+    if (m.ball.z > 44 && type === 'liftado') type = 'remate';
+    if (type === 'super' && pl.power < 100) type = 'plano';
+
+    let flight = 1.34 - charge * 0.20;
+    let spin = 0.88;
+    if (type === 'cortado') { flight = 1.54 - charge * 0.18; spin = -0.78; }
+    else if (type === 'globo') { flight = 1.98; spin = 0.36; }
+    else if (type === 'dejada') { flight = 1.26; spin = -1.25; }
+    else if (type === 'plano') { flight = 1.12 - charge * 0.14; spin = 0.08; }
+    else if (type === 'super') { flight = 0.78; spin = 1.32; pl.power = 0; }
+    else if (type === 'falso') { flight = 1.24; spin = -1.15; }
+    else if (type === 'remate') { flight = 0.72; spin = 0.65; }
+
+    const { tx, ty } = shotTargetCoords(who, type, ax, ay);
+    const v = solveShotVelocity(m.ball.x, m.ball.y, Math.max(8, m.ball.z), tx, ty, flight / rk.pwr, spin, m.surf.speed);
+    m.ball.vx = v.vx; m.ball.vy = v.vy; m.ball.vz = v.vz; m.ball.spin = spin;
+    m.ball.bounces = 0; m.ball.netted = false;
+    m.lastHitter = who; m.state = 'rally'; m.reticle = null;
+    pl.swing = 0.28;
+
+    if (isP1) {
+      if (type !== 'super') pl.power = Math.min(100, pl.power + 20);
+      if (type === 'falso') { m.p2.stun = 0.52; popHitText('¡Amague!', 0x38bdf8); }
+      else if (type === 'super') { m.p2.stun = 0.22; popHitText('¡Súper tiro!', 0xfacc15); }
+      else if (type === 'remate') popHitText('¡Remate!', 0xfacc15);
+      else if (charge > 0.85) popHitText('¡Súper golpe!', 0xfacc15);
+      else {
+        const names = { liftado: 'Liftado', cortado: 'Cortado', plano: 'Plano', globo: 'Globo', dejada: 'Dejada' };
+        popHitText(names[type] || 'Golpe', type === 'cortado' || type === 'dejada' ? 0x38bdf8 : 0xfde047);
+      }
+    } else if (type === 'remate') {
+      popHitText('¡Remate!', 0xff5d6c);
+    }
+
+    if (type === 'super' || type === 'remate') {
+      m.hitStop = 0.05; m.shakeT = 0.14;
+      addSpark(m.ball.x, m.ball.y, 0xfacc15, 12);
+      sfx('perfect');
+    } else {
+      addSpark(m.ball.x, m.ball.y, type === 'cortado' || type === 'dejada' || type === 'falso' ? 0x38bdf8 : 0xfde047, 7);
+      sfx(type === 'globo' ? 'lob' : 'hit');
+    }
+  }
+
+  function tryDive() {
+    const m = match;
+    if (!m || m.state !== 'rally' || m.lastHitter !== 'p2' || m.p1.dive > 0 || m.p1.down > 0) return false;
+    if (m.ball.vy <= 0) return false;
+    const dx = m.ball.x - m.p1.x;
+    const dy = m.ball.y - m.p1.y;
+    const dist = Math.hypot(dx, dy);
+    if (Math.abs(dx) < 34 || dist > 155 || m.ball.y < 10) return false;
+    m.p1.dive = 0.42;
+    m.p1.dir = Math.sign(dx);
+    m.p1.vx = clampNum(dx * 3.1, -290, 290);
+    m.queue = null;
+    m.reticle = null;
+    popHitText('¡Zambullida!', 0x38bdf8);
+    sfx('lob');
+    return true;
+  }
+
+  function updateMatch(dt) {
+    if (!match || !hasPixi) return;
+    const m = match;
+    const mx = (input.r ? 1 : 0) - (input.l ? 1 : 0);
+    const my = (input.d ? 1 : 0) - (input.u ? 1 : 0);
+
+    if (m.shakeT > 0) m.shakeT = Math.max(0, m.shakeT - dt);
+    if (mNetShake > 0) mNetShake = Math.max(0, mNetShake - dt);
+    if (m.hitStop > 0) { m.hitStop -= dt; }
+
+    if (m.isOnline) {
+      if (m.state === 'end') {
+        m.bannerTimer -= dt;
+        if (m.bannerTimer <= 0 || justPressed.a || justPressed.b) { exitMatch(true); return; }
+      } else {
+        // Invertir entrada si somos p2 para que coincida con la vista desde abajo
+        const flip = m.mySide === 'p2' ? -1 : 1;
+        const smx = mx * flip, smy = my * flip;
+        const nowMs = performance.now();
+        if (smx !== 0 || smy !== 0) {
+          if (nowMs - NetAdapter.lastMoveSentAt >= 50) {
+            NetAdapter.lastMoveSentAt = nowMs;
+            NetAdapter.sendInput({ t: 'move', mx: smx, my: smy, sprint: false });
+          }
+        } else if (NetAdapter.lastMoveSentAt !== 0) {
+          NetAdapter.lastMoveSentAt = 0;
+          NetAdapter.sendInput({ t: 'move', mx: 0, my: 0, sprint: false });
+        }
+        if (justPressed.a || justPressed.b) {
+          const shotType = justPressed.b ? 'cortado' : 'liftado';
+          NetAdapter.sendInput({ t: 'shot', shotType, aimX: smx, aimY: smy, charge: 0 });
+        }
+      }
+    } else if (m.hitStop <= 0) {
+      m.p1.swing = Math.max(0, m.p1.swing - dt);
+      m.p2.swing = Math.max(0, m.p2.swing - dt);
+      if (m.p2.stun > 0) m.p2.stun = Math.max(0, m.p2.stun - dt);
+      if (m.p1.down > 0) m.p1.down = Math.max(0, m.p1.down - dt);
+
+      // Zambullida con desplazamiento y caída breve
+      if (m.p1.dive > 0) {
+        m.p1.dive -= dt;
+        m.p1.x = clampNum(m.p1.x + m.p1.vx * dt, -148, 148);
+        if (m.p1.dive <= 0) { m.p1.down = 0.36; m.p1.vx = 0; }
+      } else if (m.state !== 'serve' || m.server !== 'p1') {
+        const pSpd = (m.p1.down > 0 ? 0 : (m.queue ? 124 : 182)) * getCurrentRacket().spd;
+        m.p1.x = clampNum(m.p1.x + mx * pSpd * dt, -148, 148);
+        m.p1.y = clampNum(m.p1.y + my * pSpd * dt, 24, 266);
+      }
+
+      if (m.state === 'serve') {
+        if (m.server === 'p1') {
+          // Saque fijo al centro (x = 0)
+          m.p1.x = 0; m.ball.x = 0; m.ball.y = m.p1.y - 14;
+          const serveTx = clampNum(shapeAim(mx) * 90, -96, 96);
+          m.reticle = { x: serveTx, y: -102, col: 0xfacc15 };
+          if (m.ball.toss > 0) {
+            m.ball.toss += dt;
+            const t = m.ball.toss;
+            m.ball.z = 22 + 195 * t - 145 * t * t;
+            if (m.ball.z < 20) { m.ball.toss = 0; m.ball.z = 22; m.banner = 'A: lanzar · A arriba: sacar'; }
+          } else { m.ball.z = 22; }
+          if (justPressed.a) {
+            if (!m.ball.toss) { m.ball.toss = 0.001; m.banner = '¡A otra vez, arriba!'; sfx('lob'); }
+            else {
+              const pwr = clampNum((m.ball.z - 22) / 52, 0, 1);
+              const ty = -94 - pwr * 26;
+              const v = solveShotVelocity(m.ball.x, m.ball.y, m.ball.z, serveTx, ty, (1.18 - pwr * 0.22) / getCurrentRacket().pwr, 0.5, m.surf.speed);
+              m.ball.vx = v.vx; m.ball.vy = v.vy; m.ball.vz = v.vz; m.ball.spin = 0.5;
+              m.ball.bounces = 0; m.ball.toss = 0; m.ball.netted = false;
+              m.lastHitter = 'p1'; m.state = 'rally'; m.p1.swing = 0.28;
+              if (pwr > 0.80) { m.shakeT = 0.12; popHitText('¡Saque potente!', 0xfacc15); sfx('perfect'); }
+              else sfx('hit');
+              m.reticle = null;
+            }
+          }
+        } else {
+          m.p2.x = 0; m.ball.x = 0; m.ball.y = m.p2.y + 14; m.reticle = null;
+          m.bannerTimer -= dt;
+          if (m.bannerTimer <= 0) {
+            const tx = clampNum((Math.random() < 0.5 ? -1 : 1) * (25 + Math.random() * 58), -90, 90);
+            const ty = 94 + Math.random() * 24;
+            const v = solveShotVelocity(0, m.ball.y, 64, tx, ty, 1.12, 0.45, m.surf.speed);
+            m.ball.vx = v.vx; m.ball.vy = v.vy; m.ball.vz = v.vz; m.ball.spin = 0.45;
+            m.ball.bounces = 0; m.ball.netted = false;
+            m.lastHitter = 'p2'; m.state = 'rally'; m.p2.swing = 0.28;
+            sfx('hit');
+          }
+        }
+      } else if (m.state === 'rally') {
+        const sub = 2;
+        for (let i = 0; i < sub; i++) {
+          const res = stepLocalBall(m.ball, m.surf, dt / sub);
+          if (res.clippedCord) { mNetShake = 0.35; popHitText('¡Cinta!', 0x38bdf8); addSpark(m.ball.x, 0, 0x38bdf8, 8); sfx('fault'); }
+          if (res.hitNet) { mNetShake = 0.45; popHitText('Red', 0xff5d6c); awardPoint(m.lastHitter === 'p1' ? 'p2' : 'p1', 'Red'); break; }
+          if (res.bounced) {
+            sfx('bounce'); addSpark(m.ball.x, m.ball.y, 0xf7c9a0, 5);
+            if (m.ball.bounces === 1) {
+              const own = (m.lastHitter === 'p1' && m.ball.y > 0) || (m.lastHitter === 'p2' && m.ball.y < 0);
+              if (own) { awardPoint(m.lastHitter === 'p1' ? 'p2' : 'p1', 'Red'); break; }
+              if (Math.abs(m.ball.x) > COURT_HALF_X + 6 || Math.abs(m.ball.y) > COURT_HALF_Y + 6) {
+                awardPoint(m.lastHitter === 'p1' ? 'p2' : 'p1', '¡Fuera!'); break;
+              }
+            } else if (m.ball.bounces >= 2) {
+              awardPoint(m.ball.y > 0 ? 'p2' : 'p1', '2 botes'); break;
+            }
+          }
+        }
+        m.trail.push({ x: m.ball.x, y: m.ball.y, z: m.ball.z, spin: m.ball.spin });
+        if (m.trail.length > 9) m.trail.shift();
+
+        // Golpe automático de salvamento si la zambullida alcanza la pelota
+        if (m.lastHitter === 'p2' && m.p1.dive > 0 && Math.hypot(m.ball.x - m.p1.x, m.ball.y - m.p1.y) < 52 && m.ball.z < 72) {
+          fireLocalShot('p1', 'cortado', mx, my, 0);
+        }
+
+        // Entrada A/B: zambullida o cola + combos exactos
+        if (justPressed.a || justPressed.b) {
+          const k = justPressed.a ? 'a' : 'b';
+          if (k === 'b' && !m.queue && tryDive()) {
+            // zambullida lanzada
+          } else if (m.queue && !m.queue.combo) {
+            m.queue.combo = true;
+            m.queue.type = m.queue.k === 'a'
+              ? (k === 'a' ? (m.p1.power >= 100 ? 'super' : 'plano') : 'globo')
+              : (k === 'a' ? 'dejada' : 'falso');
+            if (mx || my) { m.queue.ax = mx; m.queue.ay = my; }
+          } else if (!m.queue) {
+            m.queue = { k, type: k === 'a' ? 'liftado' : 'cortado', t: 0, combo: false, ax: mx, ay: my };
+          }
+        }
+
+        if (m.queue) {
+          m.queue.t += dt;
+          if (mx || my) { m.queue.ax = mx; m.queue.ay = my; }
+          const tg = shotTargetCoords('p1', m.queue.type, m.queue.ax, m.queue.ay);
+          const col = m.queue.type === 'super' ? 0xf97316 : (m.queue.type === 'cortado' || m.queue.type === 'dejada' || m.queue.type === 'falso' ? 0x38bdf8 : 0xfacc15);
+          m.reticle = { x: tg.tx, y: tg.ty, col };
+          const d1 = Math.hypot(m.ball.x - m.p1.x, m.ball.y - m.p1.y);
+          if (m.lastHitter !== 'p1' && m.p1.down <= 0 && d1 < 58 && m.ball.z < 88) {
+            const type = (m.ball.z > 44 && !m.queue.combo) ? 'remate' : m.queue.type;
+            fireLocalShot('p1', type, mx || m.queue.ax, my || m.queue.ay, clampNum(m.queue.t / 0.6, 0, 1));
+            m.queue = null; m.reticle = null;
+          } else if ((m.lastHitter === 'p1' && m.queue.t > 0.45) || m.queue.t > 2.4) {
+            m.queue = null; m.reticle = null;
+          }
+        } else { m.reticle = null; }
+
+        // Rival de práctica con variedad de golpes (se frena si le haces un amague)
+        const aiSpd = (m.p2.stun > 0 ? 38 : 132) * m.aiSkill;
+        const targetAiX = m.ball.vy < 0 ? m.ball.x : 0;
+        m.p2.x = clampNum(m.p2.x + clampNum(targetAiX - m.p2.x, -aiSpd * dt, aiSpd * dt), -136, 136);
+        const tyAi = m.ball.vy < 0 ? clampNum(m.ball.y - 10, -252, -38) : -215;
+        m.p2.y += clampNum(tyAi - m.p2.y, -aiSpd * 0.72 * dt, aiSpd * 0.72 * dt);
+        if (m.lastHitter !== 'p2' && Math.hypot(m.ball.x - m.p2.x, m.ball.y - m.p2.y) < 42 && m.ball.z < 76) {
+          let aiType = 'liftado';
+          const r = Math.random();
+          if (m.ball.z > 48) aiType = 'remate';
+          else if (m.p1.y < 120 && r < 0.42) aiType = 'globo';
+          else if (m.p1.y > 210 && Math.abs(m.p2.y) < 150 && r < 0.28) aiType = 'dejada';
+          else if (r < 0.35) aiType = 'cortado';
+          else if (r < 0.55) aiType = 'plano';
+          const side = m.p1.x > 18 ? -1 : m.p1.x < -18 ? 1 : (Math.random() < 0.5 ? -1 : 1);
+          fireLocalShot('p2', aiType, side * (0.35 + Math.random() * 0.5), 0, 0.35 + Math.random() * 0.4);
+        }
+
+        if (m.state === 'rally' && (Math.abs(m.ball.x) > 220 || Math.abs(m.ball.y) > 340)) {
+          awardPoint(m.lastHitter === 'p1' ? 'p2' : 'p1', '¡Fuera!');
+        }
+      } else if (m.state === 'point') {
+        m.bannerTimer -= dt;
+        if (m.bannerTimer <= 0) resetForServe();
+      } else if (m.state === 'end') {
+        m.bannerTimer -= dt;
+        if (m.bannerTimer <= 0 || justPressed.a || justPressed.b) { exitMatch(); return; }
+      }
+    }
+
+    for (let i = m.sparks.length - 1; i >= 0; i--) {
+      const s = m.sparks[i];
+      s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt;
+      if (s.life <= 0) m.sparks.splice(i, 1);
+    }
+    if (mHitText.alpha > 0) mHitText.alpha = Math.max(0, mHitText.alpha - dt * 1.6);
+
+    // Encuadre exacto: toda la cancha vertical (y=-285..285, x=-175..175) cabe completa
+    // dejando margen para el marcador arriba y los controles a los lados.
+    const vw = app.screen.width, vh = app.screen.height;
+    const camD = 920;
+    const pTop = camD / (camD - (-285));
+    const pBot = camD / (camD - 285);
+    const rawTop = -285 * 0.68 * pTop - 32;  // margen superior (jugador arriba)
+    const rawBot =  285 * 0.68 * pBot + 34;  // margen inferior (jugador abajo + barra)
+    const rawH = rawBot - rawTop;
+    const rawW = 2 * 175 * pBot * 1.38;
+    const topSafe = Math.max(66, vh * 0.13);
+    const botSafe = Math.max(16, vh * 0.04);
+    const availH = Math.max(120, vh - topSafe - botSafe);
+    const availW = Math.max(220, vw * 0.66);
+    mLastScale = Math.min(availW / rawW, availH / rawH);
+    const sx = m.shakeT > 0 ? (Math.random() - 0.5) * 6 : 0;
+    const sy = m.shakeT > 0 ? (Math.random() - 0.5) * 6 : 0;
+    mOriginX = vw / 2 + sx;
+    mOriginY = topSafe + (availH - rawH * mLastScale) / 2 - rawTop * mLastScale + sy;
+
+    // 1. Fondo y cancha vertical en perspectiva
+    mCourtGfx.clear();
+    mCourtGfx.beginFill(m.surf.bg).drawRect(0, 0, vw, vh).endFill();
+
+    const drawQuad = (x1, y1, x2, y2, col) => {
+      const a = projectCourt(x1, y1, 0);
+      const b = projectCourt(x2, y1, 0);
+      const c = projectCourt(x2, y2, 0);
+      const d = projectCourt(x1, y2, 0);
+      mCourtGfx.beginFill(col).drawPolygon([a.x, a.y, b.x, b.y, c.x, c.y, d.x, d.y]).endFill();
+    };
+    const drawLine = (x1, y1, x2, y2, w, col, a = 1) => {
+      const p1 = projectCourt(x1, y1, 0);
+      const p2 = projectCourt(x2, y2, 0);
+      mCourtGfx.lineStyle(w, col, a).moveTo(p1.x, p1.y).lineTo(p2.x, p2.y);
+    };
+
+    // Gradas pixel art arriba de la pista
+    const standTop = Math.max(0, projectCourt(0, -285, 0).y - 54 * mLastScale);
+    const standH = Math.max(22, projectCourt(0, -285, 0).y - standTop + 14);
+    mCourtGfx.beginFill(0x2a2150).drawRect(0, standTop, vw, standH).endFill();
+    const skPal = [0xf6c59a, 0xb9774f, 0x8d5a3b];
+    const shPal = [0xe8366f, 0xffd23f, 0x58c4ff, 0xeeeeee];
+    const stepX = Math.max(10, Math.round(14 * mLastScale));
+    for (let ry = 0; ry < 3; ry++) {
+      for (let rx = 8; rx < vw - 8; rx += stepX) {
+        const idx = (rx * 3 + ry * 17) | 0;
+        const px = rx + (ry % 2) * (stepX >> 1);
+        const py = standTop + 8 + ry * Math.max(8, Math.floor((standH - 12) / 3));
+        mCourtGfx.beginFill(skPal[idx % 3]).drawRect(px, py, 5, 4).endFill();
+        mCourtGfx.beginFill(shPal[(idx * 5) % 4]).drawRect(px - 1, py + 4, 7, 4).endFill();
+      }
+    }
+    mCourtGfx.beginFill(0xffd23f).drawRect(0, standTop + standH, vw, 4).endFill();
+
+    // Contorno exterior y pista
+    drawQuad(-175, -285, 175, 285, m.surf.outer);
+    drawQuad(-140, -240, 140, 240, m.surf.court);
+
+    // Franjas sutiles si es césped
+    if (m.surfaceKey === 'grass') {
+      for (let y = -240; y < 240; y += 60) {
+        if (((y / 60) | 0) % 2 === 0) drawQuad(-140, y, 140, y + 60, 0x359666);
+      }
+    }
+
+    // Líneas blancas reglamentarias
+    const lw = Math.max(1.8, 2.8 * mLastScale);
+    drawLine(-140, -240, 140, -240, lw, 0xffffff);
+    drawLine(-140, 240, 140, 240, lw, 0xffffff);
+    drawLine(-140, -240, -140, 240, lw, 0xffffff);
+    drawLine(140, -240, 140, 240, lw, 0xffffff);
+    drawLine(-112, -240, -112, 240, lw * 0.85, 0xffffff);
+    drawLine(112, -240, 112, 240, lw * 0.85, 0xffffff);
+    drawLine(-112, -125, 112, -125, lw * 0.85, 0xffffff);
+    drawLine(-112, 125, 112, 125, lw * 0.85, 0xffffff);
+    drawLine(0, -125, 0, 125, lw * 0.85, 0xffffff);
+    drawLine(0, -240, 0, -230, lw * 0.85, 0xffffff);
+    drawLine(0, 230, 0, 240, lw * 0.85, 0xffffff);
+
+    // 2. Red horizontal tejida en y = 0 con vibración
+    mNetGfx.clear();
+    const vib = mNetShake > 0 ? Math.sin(performance.now() * 0.06) * mNetShake * 8 * mLastScale : 0;
+    const nl = projectCourt(-148, 0, 0);
+    const nr = projectCourt(148, 0, 0);
+    const nlt = projectCourt(-148, 0, NET_H);
+    const nrt = projectCourt(148, 0, NET_H);
+    mNetGfx.beginFill(0x0f172a, 0.28).drawPolygon([nl.x, nl.y + 4, nr.x, nr.y + 4, nr.x, nr.y + 12, nl.x, nl.y + 12]).endFill();
+    mNetGfx.beginFill(0x1e293b, 0.34).drawPolygon([nlt.x, nlt.y + vib, nrt.x, nrt.y + vib, nr.x, nr.y, nl.x, nl.y]).endFill();
+    for (let x = -140; x <= 140; x += 20) {
+      const a = projectCourt(x, 0, 0);
+      const b = projectCourt(x, 0, NET_H);
+      mNetGfx.lineStyle(1, 0xffffff, 0.40).moveTo(a.x, a.y).lineTo(b.x, b.y + vib);
+    }
+    mNetGfx.lineStyle(Math.max(2, 3.6 * mLastScale), 0xffffff, 0.96).moveTo(nlt.x, nlt.y + vib).lineTo(nrt.x, nrt.y + vib);
+    mNetGfx.lineStyle(0).beginFill(0x334155)
+      .drawRect(nl.x - 4, nlt.y - 3, 7, nl.y - nlt.y + 6)
+      .drawRect(nr.x - 3, nrt.y - 3, 7, nr.y - nrt.y + 6).endFill();
+
+    // 3. Mira de aterrizaje y alcance
+    mOverlayGfx.clear();
+    if (m.reticle && (m.state === 'serve' || m.state === 'rally')) {
+      const rp = projectCourt(m.reticle.x, m.reticle.y, 0);
+      const col = m.reticle.col || 0xfacc15;
+      mOverlayGfx.lineStyle(0);
+      for (let i = 1; i <= 5; i++) {
+        const lp = projectCourt(
+          m.p1.x + (m.reticle.x - m.p1.x) * (i / 6),
+          m.p1.y + (m.reticle.y - m.p1.y) * (i / 6),
+          0
+        );
+        mOverlayGfx.beginFill(col, 0.62).drawCircle(lp.x, lp.y, 2.6 * lp.p * mLastScale).endFill();
+      }
+      const rad = 11 * rp.p * mLastScale;
+      mOverlayGfx.lineStyle(2.2 * mLastScale, col, 0.92).drawEllipse(rp.x, rp.y, rad * 1.2, rad * 0.72);
+      mOverlayGfx.moveTo(rp.x - rad * 1.5, rp.y).lineTo(rp.x + rad * 1.5, rp.y);
+      mOverlayGfx.moveTo(rp.x, rp.y - rad).lineTo(rp.x, rp.y + rad);
+    }
+    if (m.state === 'rally') {
+      const p1p = projectCourt(m.p1.x, m.p1.y, 0);
+      mOverlayGfx.lineStyle(1.3, m.queue ? 0xfacc15 : 0xffffff, m.queue ? 0.55 : 0.20)
+        .drawEllipse(p1p.x, p1p.y, 44 * p1p.p * mLastScale, 28 * p1p.p * mLastScale);
+    }
+
+    // 4. Sprites pixel art en perspectiva con animación de paso y raqueta
+    function posePlayer(sp, pl, isLocal) {
+      const pos = projectCourt(pl.x, pl.y, 0);
+      sp.position.set(Math.round(pos.x), Math.round(pos.y));
+      sp.scale.set(Math.max(0.66, pos.p * mLastScale * 1.18));
+      const moving = pl._px !== undefined && Math.hypot(pl.x - pl._px, pl.y - pl._py) > 0.35;
+      pl._px = pl.x; pl._py = pl.y;
+      if (moving) sp.walkPhase += dt * 12; else sp.walkPhase = 0;
+      const frameIdx = moving ? (Math.sin(sp.walkPhase) > 0 ? 1 : 2) : 0;
+      const swingProg = pl.swing > 0 ? 1 - pl.swing / 0.28 : -1;
+      const isBack = (match.isOnline && match.mySide === 'p2') ? !isLocal : isLocal;
+      if (sp.setPose) sp.setPose(frameIdx, isBack, swingProg);
+      sp.body.rotation = pl.dive > 0 ? (pl.dir || 1) * 1.2 : 0;
+      sp.body.y = pl.dive > 0 ? 6 : 0;
+    }
+    posePlayer(mP1Sprite, m.p1, true);
+    posePlayer(mP2Sprite, m.p2, false);
+
+    // 5. Barra de poder (siempre bajo el jugador local), estela y chispas
+    mGfx.clear();
+    const localPl = (m.isOnline && m.mySide === 'p2') ? m.p2 : m.p1;
+    const p1Pos = projectCourt(localPl.x, localPl.y, 0);
+    mGfx.beginFill(0x0f172a, 0.84).drawRoundedRect(p1Pos.x - 22, p1Pos.y + 18, 44, 6, 3).endFill();
+    mGfx.beginFill(localPl.power >= 100 ? 0x38bdf8 : 0xfacc15)
+      .drawRoundedRect(p1Pos.x - 21, p1Pos.y + 19, (localPl.power / 100) * 42, 4, 2).endFill();
+    if (m.queue) {
+      const ch = Math.min(1, m.queue.t / 0.6);
+      mGfx.beginFill(0x0f172a, 0.84).drawRoundedRect(p1Pos.x - 22, p1Pos.y + 27, 44, 5, 2).endFill();
+      mGfx.beginFill(ch > 0.85 ? 0xfacc15 : 0xffffff)
+        .drawRoundedRect(p1Pos.x - 21, p1Pos.y + 28, ch * 42, 3, 2).endFill();
+    }
+
+    m.trail.forEach((pt, i) => {
+      const bp = projectCourt(pt.x, pt.y, pt.z);
+      const col = pt.spin > 0.3 ? 0xfb923c : pt.spin < -0.3 ? 0x38bdf8 : 0xffffff;
+      const a = ((i + 1) / (m.trail.length + 1)) * 0.58;
+      mGfx.beginFill(col, a).drawCircle(bp.x, bp.y, (2.2 + i * 0.32) * bp.p * mLastScale).endFill();
+    });
+    for (const sp of m.sparks) {
+      const pt = projectCourt(sp.x, sp.y, 0);
+      mGfx.beginFill(sp.col, sp.life * 3).drawCircle(pt.x, pt.y, 3.2 * pt.p * mLastScale).endFill();
+    }
+
+    // 6. Sombra y pelota
+    const shPos = projectCourt(m.ball.x, m.ball.y, 0);
+    const bPos = projectCourt(m.ball.x, m.ball.y, m.ball.z);
+    mShadowSprite.position.set(shPos.x, shPos.y);
+    mShadowSprite.scale.set(Math.max(0.45, (1 - m.ball.z * 0.005) * shPos.p * mLastScale));
+    mBallSprite.position.set(bPos.x, bPos.y);
+    mBallSprite.scale.set(Math.max(0.48, (0.58 + m.ball.z * 0.003) * bPos.p * mLastScale));
+    mBallSprite.rotation += (m.ball.vy || 0) * dt * 0.03;
+
+    // 7. Mensajes
+    const topPos = projectCourt(0, -268, 0);
+    mText.position.set(mOriginX, Math.max(66, Math.min(topPos.y - 6, vh * 0.16)));
+    mText.text = (m.state === 'serve' || m.state === 'point' || m.state === 'end') ? m.banner : '';
+    mHitText.position.set(p1Pos.x, p1Pos.y - 44 * p1Pos.p * mLastScale);
+  }
+
+  /* =========================================================
+     11. BUCLE PRINCIPAL (60 FPS)
+     ========================================================= */
+  let lastT = performance.now();
+  function frame(now) {
+    const dt = Math.min(0.05, (now - lastT) / 1000);
+    lastT = now;
+
+    if (mode === 'title') {
+      if (justPressed.u || justPressed.d) {
+        titleSel = (titleSel + 1) % TITLE_ITEMS.length;
+        renderTitleMenu();
+        sfx('blip');
+      }
+      if (justPressed.a) triggerTitleSelection();
+      updateWorld(dt);
+    } else if (mode === 'dialog') {
+      if (justPressed.a || justPressed.b) closeDialog();
+    } else if (mode === 'modal') {
+      if (justPressed.u) {
+        modalData.sel = (modalData.sel - 1 + modalData.items.length) % modalData.items.length;
+        renderModal(); sfx('blip');
+      } else if (justPressed.d) {
+        modalData.sel = (modalData.sel + 1) % modalData.items.length;
+        renderModal(); sfx('blip');
+      } else if (justPressed.a) {
+        const chosen = modalData.items[modalData.sel];
+        if (modalData.onSelect) modalData.onSelect(chosen, modalData.sel);
+      } else if (justPressed.b) {
+        closeModal();
+      }
+    } else if (mode === 'kbd') {
+      const row = KBD_ROWS[kbdState.r];
+      if (justPressed.l) { kbdState.c = (kbdState.c - 1 + row.length) % row.length; renderKbd(); sfx('blip'); }
+      if (justPressed.r) { kbdState.c = (kbdState.c + 1) % row.length; renderKbd(); sfx('blip'); }
+      if (justPressed.u || justPressed.d) {
+        const oldLen = row.length;
+        kbdState.r = (kbdState.r + (justPressed.d ? 1 : -1) + KBD_ROWS.length) % KBD_ROWS.length;
+        const newLen = KBD_ROWS[kbdState.r].length;
+        kbdState.c = Math.min(newLen - 1, Math.round((kbdState.c / Math.max(1, oldLen - 1)) * (newLen - 1)));
+        renderKbd(); sfx('blip');
+      }
+      if (justPressed.a) {
+        const key = KBD_ROWS[kbdState.r][kbdState.c];
+        if (key === 'LISTO') confirmKbd();
+        else if (key === 'BORR') { kbdState.text = kbdState.text.slice(0, -1); renderKbd(); sfx('blip'); }
+        else if (key === 'ESPACIO') {
+          if (kbdState.text.length < 10) { kbdState.text += ' '; renderKbd(); sfx('blip'); }
+        } else {
+          if (kbdState.text.length < 10) { kbdState.text += key; renderKbd(); sfx('blip'); }
+        }
+      }
+      if (justPressed.b) {
+        if (kbdState.text.length > 0) { kbdState.text = kbdState.text.slice(0, -1); renderKbd(); sfx('blip'); }
+        else { confirmKbd(); }
+      }
+    } else if (mode === 'overworld') {
+      updateWorld(dt);
+    } else if (mode === 'match') {
+      updateMatch(dt);
+    }
+
+    updateButtonLabels();
+    justPressed.u = justPressed.d = justPressed.l = justPressed.r = justPressed.a = justPressed.b = false;
+    requestAnimationFrame(frame);
+  }
+
+  window.addEventListener('resize', () => {
+    if (hasPixi && app) app.renderer.resize(window.innerWidth, window.innerHeight);
+  });
+
+  window.addEventListener('load', () => {
+    buildWorld();
+    NetAdapter.connect();
+    requestAnimationFrame(frame);
+  });
+})();
+</script>
+</body>
+</html>
